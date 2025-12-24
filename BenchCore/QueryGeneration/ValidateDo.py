@@ -9,6 +9,7 @@ This module validates generated queries with three checks:
 """
 import json
 import asyncio
+import re
 from typing import Dict, List, Any, Optional
 from openai import OpenAI, AsyncOpenAI
 from tqdm import tqdm
@@ -53,13 +54,13 @@ class QueryValidator:
         """Check if query can be answered with supporting documents
 
         Uses RAG_SYSTEM with all supporting_facts as context.
-        Compares generated answer with expected answer.
+        Uses LLM-as-judge to compare generated answer with expected answer.
 
         Args:
             query: Query dict with keys: question, answer, supporting_facts
 
         Returns:
-            {passed: bool, generated_answer: str, match_score: float, reason: str}
+            {passed: bool, generated_answer: str, reason: str}
         """
         question = query.get("question", "")
         expected_answer = query.get("answer", "")
@@ -72,7 +73,6 @@ class QueryValidator:
             return {
                 "passed": False,
                 "generated_answer": "",
-                "match_score": 0.0,
                 "reason": "No supporting facts provided"
             }
 
@@ -83,18 +83,15 @@ class QueryValidator:
             return {
                 "passed": False,
                 "generated_answer": "",
-                "match_score": 0.0,
                 "reason": "LLM generation failed"
             }
 
-        # Check if answer matches
-        match_score = self._compute_answer_match(expected_answer, generated_answer)
-        passed = match_score >= 0.5  # Threshold for match
+        # Check if answer matches using LLM-as-judge
+        passed = self._check_answer_match(question, expected_answer, generated_answer)
 
         return {
             "passed": passed,
             "generated_answer": generated_answer,
-            "match_score": match_score,
             "reason": "Answer matches" if passed else "Answer does not match"
         }
 
@@ -110,7 +107,6 @@ class QueryValidator:
             return {
                 "passed": False,
                 "generated_answer": "",
-                "match_score": 0.0,
                 "reason": "No supporting facts provided"
             }
 
@@ -120,17 +116,14 @@ class QueryValidator:
             return {
                 "passed": False,
                 "generated_answer": "",
-                "match_score": 0.0,
                 "reason": "LLM generation failed"
             }
 
-        match_score = self._compute_answer_match(expected_answer, generated_answer)
-        passed = match_score >= 0.5
+        passed = await self._check_answer_match_async(question, expected_answer, generated_answer)
 
         return {
             "passed": passed,
             "generated_answer": generated_answer,
-            "match_score": match_score,
             "reason": "Answer matches" if passed else "Answer does not match"
         }
 
@@ -141,15 +134,14 @@ class QueryValidator:
     def check_shortcut(self, query: Dict[str, Any]) -> Dict[str, Any]:
         """Check if multi-hop query has shortcuts
 
-        Tests:
-        A) Single doc test: Can answer with just one doc?
-        B) No context test: Can answer without any context?
+        Tests if any single document can answer the question alone.
+        Uses LLM-as-judge for answer matching.
 
         Args:
             query: Query dict (must be multi_hop type)
 
         Returns:
-            {passed: bool, single_doc_tests: [...], no_context_test: {...}, shortcut_type: str}
+            {passed: bool, single_doc_tests: [...], shortcut_type: str}
         """
         query_type = query.get("type", "")
 
@@ -158,7 +150,6 @@ class QueryValidator:
             return {
                 "passed": True,
                 "single_doc_tests": [],
-                "no_context_test": None,
                 "shortcut_type": "not_applicable",
                 "reason": "Only multi-hop queries need shortcut check"
             }
@@ -170,57 +161,31 @@ class QueryValidator:
         single_doc_tests = []
         has_single_doc_shortcut = False
 
-        # Test A: Single doc tests
+        # Test: Single doc tests
         for i, fact in enumerate(supporting_facts):
             single_context = self._build_context([fact])
             generated = self._generate_with_context(question, single_context)
 
             if generated:
-                match_score = self._compute_answer_match(expected_answer, generated)
-                can_answer = match_score >= 0.5
+                can_answer = self._check_answer_match(question, expected_answer, generated)
 
                 single_doc_tests.append({
                     "doc_id": fact.get("doc_id"),
                     "doc_index": i,
                     "can_answer": can_answer,
-                    "generated_answer": generated,
-                    "match_score": match_score
+                    "generated_answer": generated
                 })
 
                 if can_answer:
                     has_single_doc_shortcut = True
 
-        # Test B: No context test
-        no_context_generated = self._generate_with_context(question, "")
-        no_context_match = 0.0
-        no_context_can_answer = False
-
-        if no_context_generated:
-            no_context_match = self._compute_answer_match(expected_answer, no_context_generated)
-            no_context_can_answer = no_context_match >= 0.5
-
-        no_context_test = {
-            "can_answer": no_context_can_answer,
-            "generated_answer": no_context_generated or "",
-            "match_score": no_context_match
-        }
-
         # Determine shortcut type
-        if has_single_doc_shortcut and no_context_can_answer:
-            shortcut_type = "both"
-        elif has_single_doc_shortcut:
-            shortcut_type = "single_doc"
-        elif no_context_can_answer:
-            shortcut_type = "no_context"
-        else:
-            shortcut_type = "none"
-
-        passed = shortcut_type == "none"
+        shortcut_type = "single_doc" if has_single_doc_shortcut else "none"
+        passed = not has_single_doc_shortcut
 
         return {
             "passed": passed,
             "single_doc_tests": single_doc_tests,
-            "no_context_test": no_context_test,
             "shortcut_type": shortcut_type,
             "reason": f"Shortcut detected: {shortcut_type}" if not passed else "No shortcuts"
         }
@@ -233,7 +198,6 @@ class QueryValidator:
             return {
                 "passed": True,
                 "single_doc_tests": [],
-                "no_context_test": None,
                 "shortcut_type": "not_applicable",
                 "reason": "Only multi-hop queries need shortcut check"
             }
@@ -242,71 +206,32 @@ class QueryValidator:
         expected_answer = query.get("answer", "")
         supporting_facts = query.get("supporting_facts", [])
 
-        # Prepare all async tasks
-        tasks = []
-
-        # Single doc tests
-        for i, fact in enumerate(supporting_facts):
+        # Generate answers for all single docs concurrently
+        async def test_single_doc(i, fact):
             single_context = self._build_context([fact])
-            tasks.append(("single", i, fact.get("doc_id"), self._generate_with_context_async(question, single_context)))
-
-        # No context test
-        tasks.append(("no_context", -1, None, self._generate_with_context_async(question, "")))
-
-        # Execute all tasks
-        results = {}
-        for task_type, idx, doc_id, coro in tasks:
-            generated = await coro
-            results[(task_type, idx)] = (doc_id, generated)
-
-        # Process results
-        single_doc_tests = []
-        has_single_doc_shortcut = False
-
-        for i in range(len(supporting_facts)):
-            doc_id, generated = results.get(("single", i), (None, None))
+            generated = await self._generate_with_context_async(question, single_context)
             if generated:
-                match_score = self._compute_answer_match(expected_answer, generated)
-                can_answer = match_score >= 0.5
-                single_doc_tests.append({
-                    "doc_id": doc_id,
+                can_answer = await self._check_answer_match_async(question, expected_answer, generated)
+                return {
+                    "doc_id": fact.get("doc_id"),
                     "doc_index": i,
                     "can_answer": can_answer,
-                    "generated_answer": generated,
-                    "match_score": match_score
-                })
-                if can_answer:
-                    has_single_doc_shortcut = True
+                    "generated_answer": generated
+                }
+            return None
 
-        _, no_context_generated = results.get(("no_context", -1), (None, None))
-        no_context_match = 0.0
-        no_context_can_answer = False
+        tasks = [test_single_doc(i, fact) for i, fact in enumerate(supporting_facts)]
+        results = await asyncio.gather(*tasks)
 
-        if no_context_generated:
-            no_context_match = self._compute_answer_match(expected_answer, no_context_generated)
-            no_context_can_answer = no_context_match >= 0.5
+        single_doc_tests = [r for r in results if r is not None]
+        has_single_doc_shortcut = any(r["can_answer"] for r in single_doc_tests)
 
-        no_context_test = {
-            "can_answer": no_context_can_answer,
-            "generated_answer": no_context_generated or "",
-            "match_score": no_context_match
-        }
-
-        if has_single_doc_shortcut and no_context_can_answer:
-            shortcut_type = "both"
-        elif has_single_doc_shortcut:
-            shortcut_type = "single_doc"
-        elif no_context_can_answer:
-            shortcut_type = "no_context"
-        else:
-            shortcut_type = "none"
-
-        passed = shortcut_type == "none"
+        shortcut_type = "single_doc" if has_single_doc_shortcut else "none"
+        passed = not has_single_doc_shortcut
 
         return {
             "passed": passed,
             "single_doc_tests": single_doc_tests,
-            "no_context_test": no_context_test,
             "shortcut_type": shortcut_type,
             "reason": f"Shortcut detected: {shortcut_type}" if not passed else "No shortcuts"
         }
@@ -320,7 +245,7 @@ class QueryValidator:
 
         Tests:
         A) Exact match: Is answer substring of question?
-        B) LLM knowledge: Can LLM answer without context?
+        B) LLM knowledge: Can LLM answer without context? (uses LLM-as-judge)
 
         Args:
             query: Query dict with keys: question, answer
@@ -339,9 +264,8 @@ class QueryValidator:
         llm_knows = False
 
         if llm_answer:
-            # Check if LLM's answer matches expected
-            match_score = self._compute_answer_match(expected_answer, llm_answer)
-            llm_knows = match_score >= 0.5
+            # Check if LLM's answer matches expected using LLM-as-judge
+            llm_knows = self._check_answer_match(question, expected_answer, llm_answer)
 
         # Determine leak type
         if exact_match and llm_knows:
@@ -377,8 +301,7 @@ class QueryValidator:
         llm_knows = False
 
         if llm_answer:
-            match_score = self._compute_answer_match(expected_answer, llm_answer)
-            llm_knows = match_score >= 0.5
+            llm_knows = await self._check_answer_match_async(question, expected_answer, llm_answer)
 
         if exact_match and llm_knows:
             leak_type = "both"
@@ -606,54 +529,84 @@ class QueryValidator:
             print(f"Error generating direct (async): {e}")
             return None
 
-    def _compute_answer_match(self, expected: str, generated: str) -> float:
-        """Compute match score between expected and generated answers
+    def _check_answer_match(self, question: str, expected: str, generated: str) -> bool:
+        """Check if generated answer matches expected using LLM-as-judge
 
-        Uses multiple matching strategies:
-        1. Exact match (case-insensitive)
-        2. Containment (expected in generated or vice versa)
-        3. Token overlap (Jaccard similarity)
+        Uses ANSWER_LABEL_SYSTEM prompt to determine semantic equivalence.
 
         Args:
-            expected: Expected answer
+            question: The question being answered
+            expected: Expected/gold answer
             generated: Generated answer
 
         Returns:
-            Match score between 0.0 and 1.0
+            True if answers match (label == "correct"), False otherwise
         """
         if not expected or not generated:
-            return 0.0
+            return False
 
-        expected_lower = expected.lower().strip()
+        # Quick check for refusal
         generated_lower = generated.lower().strip()
-
-        # Check for refusal
         if "cannot answer" in generated_lower or "i don't know" in generated_lower:
-            return 0.0
+            return False
 
-        # 1. Exact match
-        if expected_lower == generated_lower:
-            return 1.0
+        try:
+            messages = PromptTemplate.get_answer_label_messages(question, expected, generated)
 
-        # 2. Containment
-        if expected_lower in generated_lower:
-            return 0.9
-        if generated_lower in expected_lower:
-            return 0.8
+            response = self.llm_client.chat.completions.create(
+                model=self.model_name,
+                messages=messages,
+                temperature=0.0,
+                max_tokens=100,
+                timeout=LLMConfig.TIMEOUT
+            )
 
-        # 3. Token overlap (Jaccard)
-        expected_tokens = set(expected_lower.split())
-        generated_tokens = set(generated_lower.split())
+            result_text = response.choices[0].message.content.strip()
 
-        if not expected_tokens or not generated_tokens:
-            return 0.0
+            # Parse JSON response
+            json_match = re.search(r'\{.*\}', result_text, re.DOTALL)
+            if json_match:
+                result = json.loads(json_match.group())
+                return result.get("label") == "correct"
 
-        intersection = expected_tokens & generated_tokens
-        union = expected_tokens | generated_tokens
+            return False
 
-        jaccard = len(intersection) / len(union) if union else 0.0
+        except Exception as e:
+            print(f"Error in LLM answer match: {e}")
+            return False
 
-        return jaccard
+    async def _check_answer_match_async(self, question: str, expected: str, generated: str) -> bool:
+        """Async version of LLM-based answer matching"""
+        if not expected or not generated:
+            return False
+
+        generated_lower = generated.lower().strip()
+        if "cannot answer" in generated_lower or "i don't know" in generated_lower:
+            return False
+
+        try:
+            messages = PromptTemplate.get_answer_label_messages(question, expected, generated)
+
+            response = await self.async_llm_client.chat.completions.create(
+                model=self.model_name,
+                messages=messages,
+                temperature=0.0,
+                max_tokens=100,
+                timeout=LLMConfig.TIMEOUT
+            )
+
+            result_text = response.choices[0].message.content.strip()
+
+            json_match = re.search(r'\{.*\}', result_text, re.DOTALL)
+            if json_match:
+                result = json.loads(json_match.group())
+                return result.get("label") == "correct"
+
+            return False
+
+        except Exception as e:
+            print(f"Error in LLM answer match (async): {e}")
+            return False
 
     def get_statistics(self, results: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Compute statistics from validation results

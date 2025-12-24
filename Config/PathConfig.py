@@ -107,6 +107,43 @@ class PathConfig:
         return os.path.join(result_dir, "answer.jsonl")
 
     # ============================================
+    # Query Generation Data Paths
+    # ============================================
+    QUERY_GENERATION_DIR = os.path.join(DATASET_ROOT, "QueryGenerationData")
+
+    @staticmethod
+    def get_query_generation_dir(dataset_name: str) -> str:
+        """Get query generation directory for a dataset
+
+        Returns: /Dataset/QueryGenerationData/{dataset}/
+        """
+        return os.path.join(PathConfig.QUERY_GENERATION_DIR, dataset_name)
+
+    @staticmethod
+    def get_query_raw_dir(dataset_name: str) -> str:
+        """Get raw query output directory
+
+        Returns: /Dataset/QueryGenerationData/{dataset}/raw/
+        """
+        return os.path.join(PathConfig.QUERY_GENERATION_DIR, dataset_name, "raw")
+
+    @staticmethod
+    def get_query_validation_dir(dataset_name: str) -> str:
+        """Get validation result directory
+
+        Returns: /Dataset/QueryGenerationData/{dataset}/validation/
+        """
+        return os.path.join(PathConfig.QUERY_GENERATION_DIR, dataset_name, "validation")
+
+    @staticmethod
+    def get_query_final_path(dataset_name: str) -> str:
+        """Get final questions.json path
+
+        Returns: /Dataset/QueryGenerationData/{dataset}/questions.json
+        """
+        return os.path.join(PathConfig.QUERY_GENERATION_DIR, dataset_name, "questions.json")
+
+    # ============================================
     # Evaluation Data Paths
     # ============================================
     EVALUATION_DATA_DIR = os.path.join(DATASET_ROOT, "EvaluationData")
@@ -171,6 +208,8 @@ class PathConfig:
             PathConfig.GRAPH_DIR,
             # Retrieval Results
             PathConfig.RETRIEVAL_RESULT_DIR,
+            # Query Generation
+            PathConfig.QUERY_GENERATION_DIR,
             # Evaluation Data
             PathConfig.EVALUATION_DATA_DIR,
             PathConfig.RESULT_EVAL_DIR,

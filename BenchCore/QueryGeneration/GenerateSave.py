@@ -16,16 +16,15 @@ class QueryGenerateSaver:
 
     @staticmethod
     def get_output_dir(dataset_name: str) -> str:
-        """Get output directory for generated queries
+        """Get raw query output directory
 
         Args:
             dataset_name: Name of the dataset
 
         Returns:
-            Path to output directory
+            Path to raw output directory
         """
-        base_dir = PathConfig.EVALUATION_DATA_DIR
-        output_dir = os.path.join(base_dir, "GeneratedQueries", dataset_name)
+        output_dir = PathConfig.get_query_raw_dir(dataset_name)
         os.makedirs(output_dir, exist_ok=True)
         return output_dir
 
@@ -45,13 +44,19 @@ class QueryGenerateSaver:
             f.write(json.dumps(query, ensure_ascii=False) + '\n')
 
     @staticmethod
-    def save_queries(queries: List[Dict[str, Any]], dataset_name: str, query_type: str) -> str:
+    def save_queries(
+        queries: List[Dict[str, Any]],
+        dataset_name: str,
+        query_type: str,
+        append: bool = False
+    ) -> str:
         """Save all queries of a specific type
 
         Args:
             queries: List of query dicts
             dataset_name: Name of the dataset
             query_type: Type of queries ("single_hop", "multi_hop", "summary")
+            append: If True, append to existing file; if False, overwrite
 
         Returns:
             Path to saved file
@@ -59,16 +64,18 @@ class QueryGenerateSaver:
         output_dir = QueryGenerateSaver.get_output_dir(dataset_name)
         output_file = os.path.join(output_dir, f"{query_type}.jsonl")
 
-        with open(output_file, 'w', encoding='utf-8') as f:
+        mode = 'a' if append else 'w'
+        with open(output_file, mode, encoding='utf-8') as f:
             for query in queries:
                 f.write(json.dumps(query, ensure_ascii=False) + '\n')
 
-        print(f"Saved {len(queries)} {query_type} queries to {output_file}")
+        action = "Appended" if append else "Saved"
+        print(f"{action} {len(queries)} {query_type} queries to {output_file}")
         return output_file
 
     @staticmethod
     def save_all(queries: List[Dict[str, Any]], dataset_name: str) -> str:
-        """Save all queries to a single combined file
+        """Save all queries to a single combined file (final output)
 
         Args:
             queries: List of all query dicts (mixed types)
@@ -77,8 +84,9 @@ class QueryGenerateSaver:
         Returns:
             Path to saved file
         """
-        output_dir = QueryGenerateSaver.get_output_dir(dataset_name)
-        output_file = os.path.join(output_dir, "questions.json")
+        # Save to the parent directory (not in raw/)
+        output_file = PathConfig.get_query_final_path(dataset_name)
+        os.makedirs(os.path.dirname(output_file), exist_ok=True)
 
         # Sort by type and ID for consistent ordering
         queries_sorted = sorted(queries, key=lambda x: (x.get("type", ""), x.get("id", "")))
@@ -194,9 +202,16 @@ class QueryGenerateSaver:
                 os.remove(file_path)
                 print(f"Cleared {file_path}")
         else:
-            # Clear all files
-            for filename in ["single_hop.jsonl", "multi_hop.jsonl", "summary.jsonl", "questions.json"]:
-                file_path = os.path.join(output_dir, filename)
-                if os.path.exists(file_path):
-                    os.remove(file_path)
-                    print(f"Cleared {file_path}")
+            # Clear all files in raw directory
+            if os.path.exists(output_dir):
+                for filename in os.listdir(output_dir):
+                    if filename.endswith(".jsonl"):
+                        file_path = os.path.join(output_dir, filename)
+                        os.remove(file_path)
+                        print(f"Cleared {file_path}")
+
+            # Also clear final questions.json
+            final_file = PathConfig.get_query_final_path(dataset_name)
+            if os.path.exists(final_file):
+                os.remove(final_file)
+                print(f"Cleared {final_file}")

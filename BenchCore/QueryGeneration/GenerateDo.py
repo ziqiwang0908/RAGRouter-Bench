@@ -468,6 +468,178 @@ class QueryGenerator:
         )
 
     # ============================================
+    # Validated Multi-hop Generation
+    # ============================================
+
+    def generate_multihop_validated(
+        self,
+        chains: List[Dict[str, Any]],
+        target_count: int,
+        validator: 'QueryValidator',
+        num_hops: int = 2
+    ) -> List[Dict[str, Any]]:
+        """Generate multi-hop queries with shortcut validation, auto-retry on failure
+
+        Generates queries one by one, validates each with shortcut check.
+        If validation fails, uses next chain from pool and retries.
+
+        Args:
+            chains: Pre-generated chain pool (should be 3-5x target_count)
+            target_count: Number of valid queries to generate
+            validator: QueryValidator instance for shortcut check
+            num_hops: Number of hops (for metadata)
+
+        Returns:
+            List of validated query dicts
+        """
+        valid_queries = []
+        chain_index = 0
+        query_index = 0
+        failed_count = 0
+
+        pbar = tqdm(total=target_count, desc=f"Generating validated {num_hops}-hop", unit="q")
+
+        while len(valid_queries) < target_count and chain_index < len(chains):
+            chain = chains[chain_index]
+            chain_index += 1
+
+            # Generate query
+            query = self.generate_multihop(
+                documents=chain["documents"],
+                bridges=chain["bridges"],
+                doc_ids=chain["doc_ids"],
+                index=query_index
+            )
+
+            if query is None:
+                continue
+
+            # Immediate shortcut validation
+            shortcut_result = validator.check_shortcut(query)
+
+            if shortcut_result["passed"]:
+                # Add metadata
+                query["num_hops"] = num_hops
+                valid_queries.append(query)
+                query_index += 1
+                pbar.update(1)
+            else:
+                failed_count += 1
+                # Optionally log failure reason
+                # print(f"Query failed shortcut: {shortcut_result['shortcut_type']}")
+
+        pbar.close()
+
+        # Print statistics
+        total_attempts = chain_index
+        success_rate = len(valid_queries) / total_attempts * 100 if total_attempts > 0 else 0
+        print(f"\nGeneration complete:")
+        print(f"  Valid queries: {len(valid_queries)}/{target_count}")
+        print(f"  Total attempts: {total_attempts}")
+        print(f"  Failed shortcut: {failed_count}")
+        print(f"  Success rate: {success_rate:.1f}%")
+
+        if len(valid_queries) < target_count:
+            print(f"  Warning: Only generated {len(valid_queries)} queries, chain pool exhausted")
+
+        return valid_queries
+
+    async def generate_multihop_validated_async(
+        self,
+        chains: List[Dict[str, Any]],
+        target_count: int,
+        validator: 'QueryValidator',
+        num_hops: int = 2,
+        max_concurrent: int = 10
+    ) -> List[Dict[str, Any]]:
+        """Async version of validated multi-hop generation
+
+        Uses streaming approach with as_completed for better throughput.
+        Stops early when target count is reached.
+
+        Args:
+            chains: Pre-generated chain pool
+            target_count: Number of valid queries to generate
+            validator: QueryValidator instance
+            num_hops: Number of hops (for metadata)
+            max_concurrent: Max concurrent generation+validation
+
+        Returns:
+            List of validated query dicts
+        """
+        valid_queries = []
+        failed_count = 0
+        completed_count = 0
+
+        # Use higher concurrency since each task does 2 LLM calls
+        semaphore = asyncio.Semaphore(max_concurrent * 2)
+
+        async def generate_and_validate(chain: Dict, idx: int) -> Optional[Dict[str, Any]]:
+            async with semaphore:
+                # Generate
+                query = await self._generate_multihop_async(
+                    documents=chain["documents"],
+                    bridges=chain["bridges"],
+                    doc_ids=chain["doc_ids"],
+                    index=idx
+                )
+
+                if query is None:
+                    return None
+
+                # Validate (async)
+                shortcut_result = await validator._check_shortcut_async(query)
+
+                if shortcut_result["passed"]:
+                    query["num_hops"] = num_hops
+                    return query
+                else:
+                    return None
+
+        pbar = tqdm(total=target_count, desc=f"Generating validated {num_hops}-hop", unit="q")
+
+        # Create all tasks upfront but limit concurrency via semaphore
+        tasks = [
+            asyncio.create_task(generate_and_validate(chain, i))
+            for i, chain in enumerate(chains)
+        ]
+
+        # Process results as they complete (streaming approach)
+        for coro in asyncio.as_completed(tasks):
+            result = await coro
+            completed_count += 1
+
+            if result is not None:
+                valid_queries.append(result)
+                pbar.update(1)
+
+                # Early termination when target reached
+                if len(valid_queries) >= target_count:
+                    # Cancel remaining tasks
+                    for task in tasks:
+                        if not task.done():
+                            task.cancel()
+                    break
+            else:
+                failed_count += 1
+
+        pbar.close()
+
+        # Re-index to ensure sequential IDs
+        for i, query in enumerate(valid_queries[:target_count]):
+            query["id"] = f"multi_hop_{i:04d}"
+
+        # Print statistics
+        success_rate = len(valid_queries) / completed_count * 100 if completed_count > 0 else 0
+        print(f"\nGeneration complete:")
+        print(f"  Valid queries: {len(valid_queries)}/{target_count}")
+        print(f"  Total attempts: {completed_count}")
+        print(f"  Failed shortcut: {failed_count}")
+        print(f"  Success rate: {success_rate:.1f}%")
+
+        return valid_queries[:target_count]
+
+    # ============================================
     # Utility Methods
     # ============================================
 

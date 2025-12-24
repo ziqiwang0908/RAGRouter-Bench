@@ -77,16 +77,10 @@ Output: [
 Example 4 - Multiple Entities:
 Input: "Einstein and Bohr debated quantum mechanics in the 1920s."
 Output: [
-  ["Albert Einstein", "debate", "quantum mechanics"],
-  ["Niels Bohr", "debate", "quantum mechanics"],
-  ["debate", "occur_in", "1920s"]
-]
-
-Example 5 - Past vs Present:
-Input: "Obama was the 44th President. Biden is the current President."
-Output: [
-  ["Barack Obama", "was", "44th President"],
-  ["Joe Biden", "is", "current President"]
+  ["Albert Einstein", "debate_with", "Niels Bohr"],
+  ["Albert Einstein", "research_topic", "quantum mechanics"],
+  ["Niels Bohr", "research_topic", "quantum mechanics"],
+  ["quantum mechanics", "debated_in", "1920s"]
 ]
 
 ### OUTPUT FORMAT:
@@ -361,40 +355,28 @@ OR
 {{"discard": true}}
 """
 
-    MULTIHOP_NHOP_GEN_SYSTEM = """You are an expert in creating complex multi-hop reasoning datasets.
-Your task is to generate a {num_hops}-hop question based on a chain of {num_docs} documents.
+    MULTIHOP_NHOP_GEN_SYSTEM = """Generate a strict {num_hops}-hop question based on the provided {num_docs}-document chain.
 
-### THE DOCUMENT CHAIN INPUT:
+### DOCUMENT CHAIN:
 {chain_description}
 
-### STEP-BY-STEP GENERATION ALGORITHM:
-1. **Analyze the Chain:** Identify the start entity in Doc 1, the bridge entities connecting the docs, and the final answer in Doc {num_docs}.
-2. **Backwards Construction Strategy:**
-   - Step A: Look at the Final Answer in Doc {num_docs}.
-   - Step B: Describe the Bridge Entity connecting Doc {num_docs-1} and Doc {num_docs} using ONLY Doc {num_docs-1}.
-   - Step C: Describe the Bridge Entity connecting Doc {num_docs-2} and Doc {num_docs-1} using ONLY Doc {num_docs-2}.
-   - ... Repeat until you reach Doc 1.
-3. **Draft the Question:** Combine these descriptions into a nested question (e.g., "What is the [Attribute] of the [Description of Bridge N]...").
-
-### EXAMPLES:
-
-**Chain:** [Doc1: "Spielberg directed Jurassic Park"] -> [Doc2: "Jurassic Park filmed in Hawaii"] -> [Doc3: "Hawaii capital is Honolulu"]
-**Logic:**
-- Target: Honolulu (Doc3)
-- Bridge 2 (Hawaii): Described as "the location where Jurassic Park was filmed" (from Doc2)
-- Bridge 1 (Jurassic Park): Described as "the movie directed by Spielberg" (from Doc1)
-**Final Question:** "What is the capital of [the location where [the movie directed by Spielberg] was filmed]?"
+### GENERATION LOGIC (Reverse Substitution):
+1. **Analyze:** Identify the Start Entity (Doc 1), Bridge Entities (Intermediate), and Final Answer (Last Doc).
+2. **Recursive Masking:** Starting from the end, replace every Bridge Entity's name with a functional description derived **strictly** from the previous document.
+   - *Example:* Instead of "Hawaii", use "the location where Jurassic Park was filmed".
+3. **Assembly:** The final question must nest these descriptions and contain **ONLY** the specific name of the Start Entity.
 
 ### CRITICAL CONSTRAINTS:
-1. **Dependency Check:** The question MUST fail if any single document is removed.
-2. **Forbidden Words:** NEVER use the names of Bridge Entities in the question. You MUST use descriptions from the previous document.
-3. **Answer Source:** The answer must be a specific entity/value found ONLY in the final document.
+1. **Forbidden:** NEVER use the actual name of any Bridge Entity in the question.
+2. **Dependency:** The question must become unanswerable if any single document is removed.
+3. **Answer Isolation:** The Final Answer must NOT appear in any document except the last one.
+4. **Grammar:** Ensure natural phrasing for nested structures.
 
-Output JSON:
+### OUTPUT JSON:
 {{
-  "reasoning": "Step 1: Bridge1 is ..., Description is ...; Step 2: Bridge2 is ..., Description is ...",
+  "reasoning": "Step 1: Identify Bridge [Name] and mask it as '[Description]'; Step 2: Identify Bridge [Name] and mask it as '[Description]'; Step 3: Verify strict dependency.",
   "question": "The final nested question",
-  "answer": "The final answer from Doc {num_docs}"
+  "answer": "The final answer from the last Doc"
 }}"""
 
     # ============================================

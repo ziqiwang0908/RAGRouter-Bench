@@ -37,37 +37,46 @@ class ChainBuilder:
     def prepare_single_hop_samples(
         self,
         n: int,
-        min_doc_length: int = 100,
-        max_doc_length: int = 2000
+        min_chunk_length: int = 100,
+        max_chunk_length: int = 2000
     ) -> List[Dict[str, Any]]:
         """Prepare samples for single-hop query generation
 
-        Randomly selects documents from corpus that have entities extracted.
+        Randomly selects chunks that have entities extracted.
+        Uses chunk-level text (source_text from triplet extraction).
 
         Args:
             n: Number of samples to generate
-            min_doc_length: Minimum document length (characters)
-            max_doc_length: Maximum document length (characters)
+            min_chunk_length: Minimum chunk length (characters)
+            max_chunk_length: Maximum chunk length (characters)
 
         Returns:
-            List of {doc_id, text} dicts
+            List of {doc_id, chunk_idx, text} dicts
         """
-        # Get documents that have entities (from triplet extraction)
-        valid_doc_ids = list(self.index_builder.doc_to_entities.keys())
+        # Collect all unique chunks from entity_to_chunks
+        all_chunks = {}  # (doc_id, chunk_idx) -> text
+        for entity, chunks in self.index_builder.entity_to_chunks.items():
+            for chunk_info in chunks:
+                key = (chunk_info["doc_id"], chunk_info["chunk_idx"])
+                if key not in all_chunks:
+                    all_chunks[key] = chunk_info["text"]
 
         # Filter by length
-        filtered_docs = []
-        for doc_id in valid_doc_ids:
-            text = self.index_builder.get_document_text(doc_id)
-            if min_doc_length <= len(text) <= max_doc_length:
-                filtered_docs.append({"doc_id": doc_id, "text": text})
+        filtered_chunks = []
+        for (doc_id, chunk_idx), text in all_chunks.items():
+            if min_chunk_length <= len(text) <= max_chunk_length:
+                filtered_chunks.append({
+                    "doc_id": doc_id,
+                    "chunk_idx": chunk_idx,
+                    "text": text
+                })
 
-        if len(filtered_docs) < n:
-            print(f"Warning: Only {len(filtered_docs)} valid documents, requested {n}")
-            n = len(filtered_docs)
+        if len(filtered_chunks) < n:
+            print(f"Warning: Only {len(filtered_chunks)} valid chunks, requested {n}")
+            n = len(filtered_chunks)
 
         # Random sample
-        samples = random.sample(filtered_docs, n)
+        samples = random.sample(filtered_chunks, n)
         print(f"Prepared {len(samples)} single-hop samples")
 
         return samples
@@ -122,12 +131,15 @@ class ChainBuilder:
     def _build_single_chain(self, num_hops: int) -> Optional[Dict[str, Any]]:
         """Build a single document chain via random walk
 
+        Uses chunk-level text and ensures each hop goes to a DIFFERENT doc_id.
+        This enforces cross-document reasoning for multi-hop queries.
+
         Args:
-            num_hops: Number of hops (documents in chain = num_hops + 1... wait,
-                      actually num_hops = num_docs, so 2-hop = 2 docs)
+            num_hops: Number of hops (documents in chain = num_hops, so 2-hop = 2 docs)
 
         Returns:
-            {documents: [...], bridges: [...], doc_ids: [...]} or None if failed
+            {documents: [...], bridges: [...], doc_ids: [...], chunk_indices: [...]}
+            or None if failed
         """
         num_docs = num_hops  # 2-hop means 2 documents connected by 1 bridge
 
@@ -138,9 +150,23 @@ class ChainBuilder:
 
         current_doc_id = random.choice(all_doc_ids)
         chain_doc_ids = [current_doc_id]
+        chain_chunk_indices = []
         chain_bridges = []
+        chain_texts = []
 
-        # Random walk
+        # Get a random chunk from the starting document
+        start_chunks = [
+            chunk for chunks in self.index_builder.entity_to_chunks.values()
+            for chunk in chunks
+            if chunk["doc_id"] == current_doc_id
+        ]
+        if not start_chunks:
+            return None
+        start_chunk = random.choice(start_chunks)
+        chain_chunk_indices.append(start_chunk["chunk_idx"])
+        chain_texts.append(start_chunk["text"])
+
+        # Random walk - must go to DIFFERENT doc_id each hop
         for hop in range(num_docs - 1):
             # Get entities in current document
             current_entities = self.index_builder.get_entities_in_doc(current_doc_id)
@@ -154,39 +180,36 @@ class ChainBuilder:
 
             found_next = False
             for bridge_entity in entity_list:
-                # Get other documents containing this entity
-                entity_docs = self.index_builder.get_docs_for_entity(bridge_entity)
-                candidate_doc_ids = [
-                    d["doc_id"] for d in entity_docs
-                    if d["doc_id"] not in chain_doc_ids
+                # Get chunks containing this entity with DIFFERENT doc_id
+                entity_chunks = self.index_builder.get_chunks_for_entity(bridge_entity)
+                candidate_chunks = [
+                    chunk for chunk in entity_chunks
+                    if chunk["doc_id"] not in chain_doc_ids  # Must be different doc_id
                 ]
 
-                if candidate_doc_ids:
-                    # Choose a random next document
-                    next_doc_id = random.choice(candidate_doc_ids)
-                    chain_doc_ids.append(next_doc_id)
+                if candidate_chunks:
+                    # Choose a random next chunk
+                    next_chunk = random.choice(candidate_chunks)
+                    chain_doc_ids.append(next_chunk["doc_id"])
+                    chain_chunk_indices.append(next_chunk["chunk_idx"])
+                    chain_texts.append(next_chunk["text"])
                     chain_bridges.append(bridge_entity)
-                    current_doc_id = next_doc_id
+                    current_doc_id = next_chunk["doc_id"]
                     found_next = True
                     break
 
             if not found_next:
                 return None
 
-        # Build final chain structure
-        documents = [
-            self.index_builder.get_document_text(doc_id)
-            for doc_id in chain_doc_ids
-        ]
-
-        # Verify all documents have content
-        if any(not doc for doc in documents):
+        # Verify all texts have content
+        if any(not text for text in chain_texts):
             return None
 
         return {
-            "documents": documents,
+            "documents": chain_texts,  # Chunk-level texts
             "bridges": chain_bridges,
-            "doc_ids": chain_doc_ids
+            "doc_ids": chain_doc_ids,
+            "chunk_indices": chain_chunk_indices
         }
 
     # ============================================
@@ -201,34 +224,38 @@ class ChainBuilder:
     ) -> List[Dict[str, Any]]:
         """Prepare entity clusters for summary query generation
 
-        Finds entities that appear in multiple documents.
+        Finds entities that appear in multiple documents (different doc_ids).
+        Uses chunk-level text for each document.
 
         Args:
             n: Number of clusters to generate
-            min_docs: Minimum documents per entity
+            min_docs: Minimum distinct documents per entity
             max_docs: Maximum documents to include per entity
 
         Returns:
-            List of {entity, documents: [...], doc_ids: [...]} dicts
+            List of {entity, documents: [...], doc_ids: [...], chunk_indices: [...]} dicts
         """
-        # Get entities with multiple documents
+        # Get entities with multiple distinct documents
         multi_doc_entities = self.index_builder.get_multi_doc_entities(min_docs=min_docs)
 
         if not multi_doc_entities:
             print(f"Warning: No entities found with >= {min_docs} documents")
             return []
 
-        # Sort by number of documents (prefer entities with more docs)
+        # Sort by number of distinct documents (prefer entities with more docs)
+        def count_distinct_docs(chunks):
+            return len(set(chunk["doc_id"] for chunk in chunks))
+
         sorted_entities = sorted(
             multi_doc_entities.items(),
-            key=lambda x: len(x[1]),
+            key=lambda x: count_distinct_docs(x[1]),
             reverse=True
         )
 
         clusters = []
         used_entities = set()
 
-        for entity, docs in sorted_entities:
+        for entity, chunks in sorted_entities:
             if len(clusters) >= n:
                 break
 
@@ -236,12 +263,20 @@ class ChainBuilder:
             if len(entity) < 3:
                 continue
 
-            # Limit number of documents
-            selected_docs = docs[:max_docs]
+            # Group chunks by doc_id, take one chunk per doc
+            doc_to_chunk = {}
+            for chunk in chunks:
+                doc_id = chunk["doc_id"]
+                if doc_id not in doc_to_chunk:
+                    doc_to_chunk[doc_id] = chunk
 
-            # Get document texts
-            documents = [d["text"] for d in selected_docs]
-            doc_ids = [d["doc_id"] for d in selected_docs]
+            # Limit number of documents
+            selected_items = list(doc_to_chunk.items())[:max_docs]
+
+            # Extract data
+            doc_ids = [doc_id for doc_id, _ in selected_items]
+            chunk_indices = [chunk["chunk_idx"] for _, chunk in selected_items]
+            documents = [chunk["text"] for _, chunk in selected_items]
 
             # Verify all documents have content
             if any(not doc for doc in documents):
@@ -250,14 +285,15 @@ class ChainBuilder:
             clusters.append({
                 "entity": entity,
                 "documents": documents,
-                "doc_ids": doc_ids
+                "doc_ids": doc_ids,
+                "chunk_indices": chunk_indices
             })
             used_entities.add(entity)
 
         # If not enough, sample randomly from remaining
         if len(clusters) < n:
             remaining = [
-                (entity, docs) for entity, docs in sorted_entities
+                (entity, chunks) for entity, chunks in sorted_entities
                 if entity not in used_entities and len(entity) >= 3
             ]
 
@@ -265,10 +301,18 @@ class ChainBuilder:
                 additional_needed = n - len(clusters)
                 additional = random.sample(remaining, min(additional_needed, len(remaining)))
 
-                for entity, docs in additional:
-                    selected_docs = docs[:max_docs]
-                    documents = [d["text"] for d in selected_docs]
-                    doc_ids = [d["doc_id"] for d in selected_docs]
+                for entity, chunks in additional:
+                    # Group chunks by doc_id
+                    doc_to_chunk = {}
+                    for chunk in chunks:
+                        doc_id = chunk["doc_id"]
+                        if doc_id not in doc_to_chunk:
+                            doc_to_chunk[doc_id] = chunk
+
+                    selected_items = list(doc_to_chunk.items())[:max_docs]
+                    doc_ids = [doc_id for doc_id, _ in selected_items]
+                    chunk_indices = [chunk["chunk_idx"] for _, chunk in selected_items]
+                    documents = [chunk["text"] for _, chunk in selected_items]
 
                     if any(not doc for doc in documents):
                         continue
@@ -276,7 +320,8 @@ class ChainBuilder:
                     clusters.append({
                         "entity": entity,
                         "documents": documents,
-                        "doc_ids": doc_ids
+                        "doc_ids": doc_ids,
+                        "chunk_indices": chunk_indices
                     })
 
         print(f"Prepared {len(clusters)} summary clusters")
@@ -363,21 +408,23 @@ if __name__ == "__main__":
     print("\n=== Single-hop Sample ===")
     if samples["single_hop"]:
         sample = samples["single_hop"][0]
-        print(f"doc_id: {sample['doc_id']}")
+        print(f"doc_id: {sample['doc_id']}, chunk_idx: {sample['chunk_idx']}")
         print(f"text: {sample['text'][:200]}...")
 
     print("\n=== Multi-hop Chain ===")
     if samples["multi_hop"]:
         chain = samples["multi_hop"][0]
         print(f"doc_ids: {chain['doc_ids']}")
+        print(f"chunk_indices: {chain['chunk_indices']}")
         print(f"bridges: {chain['bridges']}")
         for i, doc in enumerate(chain['documents']):
-            print(f"doc_{i}: {doc[:100]}...")
+            print(f"chunk_{i} (doc {chain['doc_ids'][i]}): {doc[:100]}...")
 
     print("\n=== Summary Cluster ===")
     if samples["summary"]:
         cluster = samples["summary"][0]
         print(f"entity: {cluster['entity']}")
         print(f"doc_ids: {cluster['doc_ids']}")
+        print(f"chunk_indices: {cluster['chunk_indices']}")
         for i, doc in enumerate(cluster['documents']):
-            print(f"doc_{i}: {doc[:100]}...")
+            print(f"chunk_{i} (doc {cluster['doc_ids'][i]}): {doc[:100]}...")
