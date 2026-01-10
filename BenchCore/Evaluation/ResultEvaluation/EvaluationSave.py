@@ -17,7 +17,7 @@ class EvaluationSaver:
     """Save and load evaluation results"""
 
     @staticmethod
-    def save(results: List[Dict[str, Any]], model_name: str, dataset_name: str, method: str):
+    def save(results: List[Dict[str, Any]], model_name: str, dataset_name: str, method: str, retriever_type: str = None):
         """Save evaluation results to JSON file
 
         Args:
@@ -26,10 +26,12 @@ class EvaluationSaver:
             model_name: Model name (e.g., "deepseek-chat")
             dataset_name: Dataset name (e.g., "musique")
             method: "naive_rag" or "graph_rag"
+            retriever_type: For iterative_rag, the base retriever type ("naive" or "graph")
 
         Output path: /Dataset/EvaluationData/ResultEvaluation/{model}/{dataset}/{method}.json
+                     For iterative_rag: {method}_{retriever_type}.json
         """
-        output_path = PathConfig.get_result_eval_path(model_name, dataset_name, method)
+        output_path = PathConfig.get_result_eval_path(model_name, dataset_name, method, retriever_type)
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
         with open(output_path, 'w', encoding='utf-8') as f:
@@ -38,18 +40,19 @@ class EvaluationSaver:
         print(f"Saved {len(results)} evaluation results to: {output_path}")
 
     @staticmethod
-    def load(model_name: str, dataset_name: str, method: str) -> List[Dict[str, Any]]:
+    def load(model_name: str, dataset_name: str, method: str, retriever_type: str = None) -> List[Dict[str, Any]]:
         """Load existing evaluation results
 
         Args:
             model_name: Model name
             dataset_name: Dataset name
             method: "naive_rag" or "graph_rag"
+            retriever_type: For iterative_rag, the base retriever type ("naive" or "graph")
 
         Returns:
             List of evaluation results, or empty list if not exists
         """
-        output_path = PathConfig.get_result_eval_path(model_name, dataset_name, method)
+        output_path = PathConfig.get_result_eval_path(model_name, dataset_name, method, retriever_type)
 
         if not os.path.exists(output_path):
             return []
@@ -58,16 +61,17 @@ class EvaluationSaver:
             return json.load(f)
 
     @staticmethod
-    def get_evaluated_ids(model_name: str, dataset_name: str, method: str) -> set:
+    def get_evaluated_ids(model_name: str, dataset_name: str, method: str, retriever_type: str = None) -> set:
         """Get set of already evaluated question IDs
 
         Args:
             model_name: Model name
             dataset_name: Dataset name
             method: "naive_rag" or "graph_rag"
+            retriever_type: For iterative_rag, the base retriever type ("naive" or "graph")
 
         Returns:
             Set of evaluated question IDs
         """
-        results = EvaluationSaver.load(model_name, dataset_name, method)
+        results = EvaluationSaver.load(model_name, dataset_name, method, retriever_type)
         return {r['id'] for r in results}

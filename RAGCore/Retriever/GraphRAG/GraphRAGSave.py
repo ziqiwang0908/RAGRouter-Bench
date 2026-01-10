@@ -122,35 +122,6 @@ class GraphRAGSaver:
 
         return answers
 
-    @staticmethod
-    def load_retrievals(model_name: str, dataset_name: str) -> Optional[List[Dict[str, Any]]]:
-        """Load existing retrieval results from JSONL file
-
-        Args:
-            model_name: Name of the LLM model
-            dataset_name: Name of the dataset
-
-        Returns:
-            List of retrieval dictionaries, or None if file doesn't exist
-        """
-        # get_graph_rag_path returns the full file path (answer.jsonl), so get its directory
-        answer_file = PathConfig.get_graph_rag_path(model_name, dataset_name)
-        output_dir = os.path.dirname(answer_file)
-        retrieval_file = os.path.join(output_dir, "retrieval.jsonl")
-
-        if not os.path.exists(retrieval_file):
-            return None
-
-        retrievals = []
-        with open(retrieval_file, 'r', encoding='utf-8') as f:
-            for line in f:
-                if line.strip():
-                    retrievals.append(json.loads(line))
-
-        return retrievals
-
-
-# Usage example
 if __name__ == "__main__":
     # Test save and load
     test_results = [

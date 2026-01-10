@@ -98,12 +98,17 @@ class PathConfig:
         return os.path.join(result_dir, "answer.jsonl")
 
     @staticmethod
-    def get_iterative_rag_path(model_name: str, dataset_name: str) -> str:
+    def get_iterative_rag_path(model_name: str, dataset_name: str, retriever_type: str = "naive") -> str:
         """Get Iterative RAG result path
 
-        Returns: /Dataset/RetrievalResultData/IterativeRAG/{model}/{dataset}/answer.jsonl
+        Args:
+            model_name: Name of the LLM model
+            dataset_name: Name of the dataset
+            retriever_type: Type of base retriever ("naive" or "graph")
+
+        Returns: /Dataset/RetrievalResultData/IterativeRAG/{model}/{retriever_type}/{dataset}/answer.jsonl
         """
-        result_dir = os.path.join(PathConfig.RETRIEVAL_RESULT_DIR, "IterativeRAG", model_name, dataset_name)
+        result_dir = os.path.join(PathConfig.RETRIEVAL_RESULT_DIR, "IterativeRAG", model_name, retriever_type, dataset_name)
         return os.path.join(result_dir, "answer.jsonl")
 
     # ============================================
@@ -151,17 +156,22 @@ class PathConfig:
     CORPUS_EVAL_DIR = os.path.join(EVALUATION_DATA_DIR, "CorpusEvaluation")
 
     @staticmethod
-    def get_result_eval_path(model_name: str, dataset_name: str, method: str) -> str:
+    def get_result_eval_path(model_name: str, dataset_name: str, method: str, retriever_type: str = None) -> str:
         """Get result evaluation path
 
         Args:
             model_name: Model name (e.g., "deepseek-chat")
             dataset_name: Dataset name
-            method: "naive_rag" or "graph_rag"
+            method: "naive_rag", "graph_rag", "hybrid_rag", "iterative_rag", "llm_direct"
+            retriever_type: For iterative_rag, the base retriever type ("naive" or "graph")
 
         Returns: /Dataset/EvaluationData/ResultEvaluation/{model}/{dataset}/{method}.json
+                 For iterative_rag: {method}_{retriever_type}.json
         """
         eval_dir = os.path.join(PathConfig.RESULT_EVAL_DIR, model_name, dataset_name)
+        # For iterative_rag, include retriever_type in filename
+        if method == "iterative_rag" and retriever_type:
+            return os.path.join(eval_dir, f"{method}_{retriever_type}.json")
         return os.path.join(eval_dir, f"{method}.json")
 
     # ============================================

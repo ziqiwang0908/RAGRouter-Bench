@@ -38,8 +38,8 @@ class RetrieverConfig:
 
     # Token Budget for fair comparison between methods
     # Both NaiveRAG and GraphRAG will use the same token budget
-    # Set to large value to allow all retrieved content (limited only by LLM context window)
-    CONTEXT_TOKEN_BUDGET = 60000                # Maximum tokens for context (DeepSeek supports 64k)
+    # Content is sorted by similarity (highest first), so reducing budget keeps the most relevant content
+    CONTEXT_TOKEN_BUDGET = 8000                 # Maximum tokens for context (reduced to save API costs)
 
     # ============================================
     # LLM for RAG (Answer Generation)
@@ -77,7 +77,7 @@ class RetrieverConfig:
     # ============================================
     # Iterative RAG Parameters
     # ============================================
-    ITERATIVE_RETRIEVER = "naive"               # "naive" or "graph"
+    ITERATIVE_RETRIEVER = "graph"               # "naive" or "graph"
     ITERATIVE_MAX_ITERATIONS = 3                # Maximum retrieval iterations
     ITERATIVE_EVAL_TEMPERATURE = 0.1            # Temperature for evaluator LLM
 

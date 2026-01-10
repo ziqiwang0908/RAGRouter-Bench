@@ -148,7 +148,7 @@ def cmd_process_all(args):
 # ============================================================================
 
 def cmd_retrieve_naive(args):
-    """Run Naive RAG retrieval"""
+    """Run Naive RAG retrieval (with parallel processing)"""
     from RAGCore.Retriever.NaiveRAG.NaiveRAGDo import NaiveRAGProcessor
     from RAGCore.Retriever.NaiveRAG.NaiveRAGSave import NaiveRAGSaver
     from Config.PathConfig import PathConfig
@@ -156,9 +156,13 @@ def cmd_retrieve_naive(args):
     print(f"[Retrieve] Running Naive RAG on dataset: {args.dataset}")
 
     processor = NaiveRAGProcessor(dataset_name=args.dataset)
-    results = processor.process(
+
+    # Use async parallel processing
+    max_concurrent = getattr(args, 'max_concurrent', 10)
+    results = processor.process_async(
         dataset_name=args.dataset,
-        resume=not args.no_resume
+        resume=not args.no_resume,
+        max_concurrent=max_concurrent
     )
     NaiveRAGSaver.save_all(results, processor.model_name, args.dataset)
 
@@ -169,7 +173,7 @@ def cmd_retrieve_naive(args):
 
 
 def cmd_retrieve_graph(args):
-    """Run Graph RAG retrieval"""
+    """Run Graph RAG retrieval (with parallel processing)"""
     from RAGCore.Retriever.GraphRAG.GraphRAGDo import GraphRAGProcessor
     from RAGCore.Retriever.GraphRAG.GraphRAGSave import GraphRAGSaver
     from Config.PathConfig import PathConfig
@@ -177,9 +181,13 @@ def cmd_retrieve_graph(args):
     print(f"[Retrieve] Running Graph RAG on dataset: {args.dataset}")
 
     processor = GraphRAGProcessor(dataset_name=args.dataset)
-    results = processor.process(
+
+    # Use async parallel processing
+    max_concurrent = getattr(args, 'max_concurrent', 10)
+    results = processor.process_async(
         dataset_name=args.dataset,
-        resume=not args.no_resume
+        resume=not args.no_resume,
+        max_concurrent=max_concurrent
     )
     GraphRAGSaver.save_all(results, processor.model_name, args.dataset)
 
@@ -190,7 +198,7 @@ def cmd_retrieve_graph(args):
 
 
 def cmd_retrieve_hybrid(args):
-    """Run Hybrid RAG retrieval"""
+    """Run Hybrid RAG retrieval (with parallel processing)"""
     from RAGCore.Retriever.HybridRAG.HybridRAGDo import HybridRAGProcessor
     from RAGCore.Retriever.HybridRAG.HybridRAGSave import HybridRAGSaver
     from Config.PathConfig import PathConfig
@@ -198,9 +206,13 @@ def cmd_retrieve_hybrid(args):
     print(f"[Retrieve] Running Hybrid RAG on dataset: {args.dataset}")
 
     processor = HybridRAGProcessor(dataset_name=args.dataset)
-    results = processor.process(
+
+    # Use async parallel processing
+    max_concurrent = getattr(args, 'max_concurrent', 10)
+    results = processor.process_async(
         dataset_name=args.dataset,
-        resume=not args.no_resume
+        resume=not args.no_resume,
+        max_concurrent=max_concurrent
     )
     HybridRAGSaver.save_all(results, processor.model_name, args.dataset)
 
@@ -211,7 +223,7 @@ def cmd_retrieve_hybrid(args):
 
 
 def cmd_retrieve_iterative(args):
-    """Run Iterative RAG retrieval"""
+    """Run Iterative RAG retrieval (with parallel processing support)"""
     from RAGCore.Retriever.IterativeRAG.IterativeRAGDo import IterativeRAGProcessor
     from RAGCore.Retriever.IterativeRAG.IterativeRAGSave import IterativeRAGSaver
     from Config.PathConfig import PathConfig
@@ -222,13 +234,17 @@ def cmd_retrieve_iterative(args):
     print(f"  - Max iterations: {RetrieverConfig.ITERATIVE_MAX_ITERATIONS}")
 
     processor = IterativeRAGProcessor(dataset_name=args.dataset)
-    results = processor.process(
-        dataset_name=args.dataset,
-        resume=not args.no_resume
-    )
-    IterativeRAGSaver.save_all(results, processor.model_name, args.dataset)
 
-    output_path = PathConfig.get_iterative_rag_path(processor.model_name, args.dataset)
+    # Use async parallel processing by default
+    max_concurrent = getattr(args, 'max_concurrent', 3)
+    results = processor.process_async(
+        dataset_name=args.dataset,
+        resume=not args.no_resume,
+        max_concurrent=max_concurrent
+    )
+    IterativeRAGSaver.save_all(results, processor.model_name, args.dataset, processor.retriever_type)
+
+    output_path = PathConfig.get_iterative_rag_path(processor.model_name, args.dataset, processor.retriever_type)
     print(f"[Retrieve] Iterative RAG complete! Results: {output_path}")
     print(f"  - Total answers: {len(results)}")
 
@@ -240,7 +256,7 @@ def cmd_retrieve_iterative(args):
 
 
 def cmd_retrieve_llm_direct(args):
-    """Run LLM Direct (no retrieval)"""
+    """Run LLM Direct QA (no retrieval, with parallel processing)"""
     from RAGCore.Retriever.LLMDirect.LLMDirectDo import LLMDirectProcessor
     from RAGCore.Retriever.LLMDirect.LLMDirectSave import LLMDirectSaver
     from Config.PathConfig import PathConfig
@@ -248,9 +264,13 @@ def cmd_retrieve_llm_direct(args):
     print(f"[Retrieve] Running LLM Direct on dataset: {args.dataset}")
 
     processor = LLMDirectProcessor()
-    results = processor.process(
+
+    # Use async parallel processing
+    max_concurrent = getattr(args, 'max_concurrent', 10)
+    results = processor.process_async(
         dataset_name=args.dataset,
-        resume=not args.no_resume
+        resume=not args.no_resume,
+        max_concurrent=max_concurrent
     )
     LLMDirectSaver.save_all(results, processor.model_name, args.dataset)
 
@@ -260,37 +280,41 @@ def cmd_retrieve_llm_direct(args):
     return 0
 
 
-# ============================================================================
-# Evaluate Commands
-# ============================================================================
-
 def cmd_evaluate_result(args):
-    """Evaluate RAG results (answer quality)"""
+    """Evaluate RAG results with all metrics (semantic_f1, coverage, faithfulness, llm)"""
     from BenchCore.Evaluation.ResultEvaluation.EvaluationDo import ResultEvaluator
     from Config.LLMConfig import LLMConfig
+    from Config.PathConfig import PathConfig
 
     model_config = LLMConfig.get_model_config()
     model_name = model_config["model"]
+
+    # Get retriever_type for iterative_rag
+    retriever_type = getattr(args, 'retriever_type', 'graph')
 
     print(f"[Evaluate] Running result evaluation")
     print(f"  - Dataset: {args.dataset}")
     print(f"  - Method: {args.method}")
     print(f"  - Model: {model_name}")
+    if args.method == "iterative_rag":
+        print(f"  - Retriever Type: {retriever_type}")
+    print(f"  - Skip LLM: {getattr(args, 'skip_llm', False)}")
 
     evaluator = ResultEvaluator()
-    results = evaluator.evaluate(
+    max_concurrent = getattr(args, 'max_concurrent', 10)
+    results = evaluator.evaluate_all_metrics(
         model_name=model_name,
         dataset_name=args.dataset,
         method=args.method,
-        resume=not args.no_resume
+        retriever_type=retriever_type,
+        resume=not args.no_resume,
+        skip_llm=getattr(args, 'skip_llm', False),
+        max_concurrent=max_concurrent
     )
 
     if results:
-        correct = sum(1 for r in results if r.get('label') == 'correct')
-        total = len(results)
-        print(f"\n[Evaluate] Result evaluation complete!")
-        print(f"  - Total: {total}")
-        print(f"  - Correct: {correct} ({correct/total*100:.1f}%)")
+        output_path = PathConfig.get_result_eval_path(model_name, args.dataset, args.method)
+        print(f"\n[Evaluate] Results saved to: {output_path}")
     return 0
 
 
@@ -447,18 +471,31 @@ Examples:
         p = retrieve_sub.add_parser(name, help=help_text)
         p.add_argument("--dataset", type=str, required=True, help="Dataset name")
         p.add_argument("--no-resume", action="store_true", help="Don't resume from existing")
+        p.add_argument("--max-concurrent", type=int, default=10, help="Max concurrent LLM calls (default: 10)")
+
+    # retry null answers
+    p_retry = retrieve_sub.add_parser("retry", help="Retry null answers using existing retrieval")
+    p_retry.add_argument("--dataset", type=str, required=True, help="Dataset name")
+    p_retry.add_argument("--method", type=str, required=True, choices=["naive", "graph"],
+                         help="Method to retry (naive or graph)")
+    p_retry.add_argument("--max-concurrent", type=int, default=10, help="Max concurrent LLM calls (default: 10)")
 
     # ========== Evaluate Subcommand ==========
     evaluate_parser = subparsers.add_parser("evaluate", help="Run evaluation")
     evaluate_sub = evaluate_parser.add_subparsers(dest="evaluate_cmd")
 
     # evaluate result
-    e_result = evaluate_sub.add_parser("result", help="Evaluate RAG results")
+    e_result = evaluate_sub.add_parser("result", help="Evaluate RAG results with all metrics")
     e_result.add_argument("--dataset", type=str, required=True, help="Dataset name")
     e_result.add_argument("--method", type=str, required=True,
-                          choices=["naive_rag", "graph_rag", "hybrid_rag", "iterative_rag"],
+                          choices=["naive_rag", "graph_rag", "hybrid_rag", "iterative_rag", "llm_direct"],
                           help="Method to evaluate")
+    e_result.add_argument("--retriever-type", type=str, default="graph",
+                          choices=["naive", "graph"],
+                          help="Base retriever for iterative_rag (default: graph)")
     e_result.add_argument("--no-resume", action="store_true", help="Don't resume from existing")
+    e_result.add_argument("--skip-llm", action="store_true", help="Skip LLM-based evaluation (faster)")
+    e_result.add_argument("--max-concurrent", type=int, default=10, help="Max concurrent LLM calls (default: 10)")
 
     # evaluate semantic
     e_sem = evaluate_sub.add_parser("semantic", help="Evaluate embedding quality")
@@ -507,6 +544,8 @@ Examples:
                 return cmd_retrieve_iterative(args)
             elif args.retrieve_cmd == "llm_direct":
                 return cmd_retrieve_llm_direct(args)
+            elif args.retrieve_cmd == "retry":
+                return cmd_retrieve_retry_null(args)
             else:
                 retrieve_parser.print_help()
 

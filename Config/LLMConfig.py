@@ -11,7 +11,7 @@ class LLMConfig:
     # ============================================
     # LLM Provider
     # ============================================
-    # Options: "openai", "anthropic", "deepseek", "huggingface"
+    # Options: "openai", "anthropic", "deepseek", "llama" (local vLLM)
     PROVIDER = "deepseek"
 
     # ============================================
@@ -21,6 +21,8 @@ class LLMConfig:
     ANTHROPIC_MODEL = "claude-3-5-sonnet-20241022"
     DEEPSEEK_MODEL = "deepseek-chat"
     HUGGINGFACE_MODEL = "meta-llama/Llama-2-70b-chat-hf"
+    LLAMA_MODEL = "/common/users/xz778/ziqiwang/models/Llama-3.1-8B-Instruct-AWQ"
+    LLAMA_MODEL_NAME = "llama-3.1-8b-awq"  # Simple name for file paths (no slashes)
 
     # ============================================
     # API Configuration
@@ -36,6 +38,7 @@ class LLMConfig:
     OPENAI_BASE_URL = "https://api.openai.com/v1"
     DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1"
     ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1"
+    LLAMA_BASE_URL = "http://localhost:8000/v1"
 
     # ============================================
     # Generation Parameters
@@ -86,6 +89,13 @@ class LLMConfig:
                 "model": LLMConfig.ANTHROPIC_MODEL,
                 "api_key": LLMConfig.ANTHROPIC_API_KEY,
                 "base_url": LLMConfig.ANTHROPIC_BASE_URL
+            }
+        elif provider == "llama":
+            return {
+                "model": LLMConfig.LLAMA_MODEL,
+                "model_name": LLMConfig.LLAMA_MODEL_NAME,  # For file paths
+                "api_key": "not-needed",  # vLLM doesn't require API key
+                "base_url": LLMConfig.LLAMA_BASE_URL
             }
         else:
             raise ValueError(f"Unsupported provider: {LLMConfig.PROVIDER}")

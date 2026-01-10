@@ -143,6 +143,47 @@ class NaiveRAGSaver:
 
         return retrievals
 
+    @staticmethod
+    def update_answers(updated_answers: Dict[str, str], model_name: str, dataset_name: str) -> int:
+        """Update specific answers in the answer file (for retrying null answers)
+
+        Args:
+            updated_answers: Dictionary mapping id -> new rag_answer
+            model_name: Name of the LLM model
+            dataset_name: Name of the dataset
+
+        Returns:
+            Number of answers updated
+        """
+        answer_file = PathConfig.get_naive_rag_path(model_name, dataset_name)
+
+        if not os.path.exists(answer_file):
+            print(f"Answer file not found: {answer_file}")
+            return 0
+
+        # Load all existing answers
+        answers = []
+        with open(answer_file, 'r', encoding='utf-8') as f:
+            for line in f:
+                if line.strip():
+                    answers.append(json.loads(line))
+
+        # Update the specified answers
+        updated_count = 0
+        for answer in answers:
+            q_id = answer.get('id')
+            if q_id in updated_answers:
+                answer['rag_answer'] = updated_answers[q_id]
+                updated_count += 1
+
+        # Write back all answers
+        with open(answer_file, 'w', encoding='utf-8') as f:
+            for answer in answers:
+                f.write(json.dumps(answer, ensure_ascii=False) + '\n')
+
+        print(f"Updated {updated_count} answers in: {answer_file}")
+        return updated_count
+
 
 # Usage example
 if __name__ == "__main__":

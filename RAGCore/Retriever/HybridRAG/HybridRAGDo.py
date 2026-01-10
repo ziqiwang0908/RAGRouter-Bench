@@ -4,11 +4,13 @@ Hybrid RAG Retrieval and Answer Processor
 
 This module implements Hybrid RAG: combining NaiveRAG and GraphRAG retrieval results,
 then generating answers with LLM.
+Supports both synchronous and asynchronous (parallel) processing.
 """
 import json
 import os
-from typing import Dict, List, Any, Tuple, Set
-from openai import OpenAI
+import asyncio
+from typing import Dict, List, Any, Tuple, Set, Optional
+from openai import OpenAI, AsyncOpenAI
 from tqdm import tqdm
 
 from Config.LLMConfig import LLMConfig
@@ -31,13 +33,22 @@ class HybridRAGProcessor:
         self._load_retrieval_data()
 
     def _setup_llm_client(self):
-        """Setup LLM client from LLMConfig"""
+        """Setup LLM client from LLMConfig (both sync and async)"""
         model_config = LLMConfig.get_model_config()
 
         self.provider = LLMConfig.PROVIDER
-        self.model_name = model_config["model"]
+        self.model = model_config["model"]  # Full path for API calls
+        # Use model_name for file paths if available, otherwise use model
+        self.model_name = model_config.get("model_name", model_config["model"])
 
+        # Sync client
         self.llm_client = OpenAI(
+            api_key=model_config["api_key"],
+            base_url=model_config["base_url"]
+        )
+
+        # Async client for parallel processing
+        self.async_llm_client = AsyncOpenAI(
             api_key=model_config["api_key"],
             base_url=model_config["base_url"]
         )
@@ -265,7 +276,37 @@ class HybridRAGProcessor:
             messages = PromptTemplate.get_rag_messages(context, question)
 
             response = self.llm_client.chat.completions.create(
-                model=self.model_name,
+                model=self.model,
+                messages=messages,
+                temperature=RetrieverConfig.RAG_TEMPERATURE,
+                max_tokens=RetrieverConfig.RAG_MAX_TOKENS,
+                timeout=RetrieverConfig.RAG_TIMEOUT
+            )
+
+            return response.choices[0].message.content.strip()
+
+        except Exception as e:
+            print(f"Error generating answer: {e}")
+            return None
+
+    async def answer_with_context_async(self, question: str, context: str) -> Optional[str]:
+        """Async version: Generate answer using LLM with retrieved context
+
+        Args:
+            question: The question text
+            context: Retrieved context
+
+        Returns:
+            Answer string, or None if failed
+        """
+        if not context.strip():
+            return "I cannot answer this question based on the provided context."
+
+        try:
+            messages = PromptTemplate.get_rag_messages(context, question)
+
+            response = await self.async_llm_client.chat.completions.create(
+                model=self.model,
                 messages=messages,
                 temperature=RetrieverConfig.RAG_TEMPERATURE,
                 max_tokens=RetrieverConfig.RAG_MAX_TOKENS,
@@ -373,6 +414,124 @@ class HybridRAGProcessor:
                 if resume:
                     from RAGCore.Retriever.HybridRAG.HybridRAGSave import HybridRAGSaver
                     HybridRAGSaver.save_answer(error_result, self.model_name, dataset_name)
+                    HybridRAGSaver.save_retrieval(retrieval_result, self.model_name, dataset_name)
+
+        pbar.close()
+        print(f"Processing Complete! Processed {len(processed_ids)}/{total_questions} questions")
+
+        return results
+
+    def process_async(
+        self,
+        dataset_name: str,
+        resume: bool = True,
+        max_concurrent: int = 10
+    ) -> List[Dict[str, Any]]:
+        """Process all questions using async parallel processing
+
+        Args:
+            dataset_name: Name of the dataset to process
+            resume: If True, skip already processed questions
+            max_concurrent: Maximum concurrent LLM calls
+
+        Returns:
+            List of results with format [{id, rag_answer}, ...]
+        """
+        return asyncio.run(self._process_async_impl(dataset_name, resume, max_concurrent))
+
+    async def _process_async_impl(
+        self,
+        dataset_name: str,
+        resume: bool = True,
+        max_concurrent: int = 10
+    ) -> List[Dict[str, Any]]:
+        """Internal async implementation of parallel processing"""
+        print(f"Processing questions for dataset: {dataset_name}")
+        print(f"Using Hybrid RAG with model: {self.model_name}")
+        print(f"Max concurrent requests: {max_concurrent}")
+
+        # Get common question IDs
+        qids = sorted(set(self.naive_data.keys()) & set(self.graph_data.keys()))
+        total_questions = len(qids)
+        print(f"Common questions: {total_questions}")
+
+        # Load existing results if resuming
+        from RAGCore.Retriever.HybridRAG.HybridRAGSave import HybridRAGSaver
+        results = []
+        processed_ids = set()
+
+        if resume:
+            existing_results = HybridRAGSaver.load_answers(self.model_name, dataset_name)
+            if existing_results:
+                results = existing_results
+                processed_ids = {r['id'] for r in existing_results}
+                print(f"Resuming: Found {len(processed_ids)} already processed questions")
+
+        # Filter questions to process
+        qids_to_process = [qid for qid in qids if qid not in processed_ids]
+
+        if not qids_to_process:
+            print("All questions already processed!")
+            return results
+
+        print(f"Processing {len(qids_to_process)} questions...")
+
+        # Semaphore to limit concurrent requests
+        semaphore = asyncio.Semaphore(max_concurrent)
+
+        async def process_single(qid: int) -> Optional[Dict[str, Any]]:
+            """Process a single question with semaphore"""
+            async with semaphore:
+                # Get question text
+                question = self.questions.get(qid, {}).get('question', '')
+                if not question:
+                    return None
+
+                # Step 1: Get chunks from both sources
+                naive_chunks = self.get_naive_chunks(qid)
+                graph_sources = self.get_graph_sources(qid)
+
+                # Step 2: Merge with deduplication
+                merged = self.merge_interleave(naive_chunks, graph_sources)
+
+                # Step 3: Apply token budget
+                truncated = self.apply_token_budget(merged)
+
+                # Step 4: Build context
+                context = self.build_context(truncated)
+
+                # Step 5: Generate answer with LLM (async)
+                answer = await self.answer_with_context_async(question, context)
+
+                return {
+                    "id": qid,
+                    "rag_answer": answer,
+                    "retrieved_chunks": truncated
+                }
+
+        # Create all tasks
+        tasks = [
+            asyncio.create_task(process_single(qid))
+            for qid in qids_to_process
+        ]
+
+        # Process with progress bar
+        pbar = tqdm(total=len(tasks), desc="Processing (parallel)", unit="q")
+
+        for coro in asyncio.as_completed(tasks):
+            result = await coro
+            pbar.update(1)
+
+            if result:
+                qid = result["id"]
+                answer_result = {"id": qid, "rag_answer": result["rag_answer"]}
+                results.append(answer_result)
+                processed_ids.add(qid)
+
+                # Save incrementally
+                if resume:
+                    HybridRAGSaver.save_answer(answer_result, self.model_name, dataset_name)
+                    retrieval_result = {"id": qid, "retrieved_chunks": result["retrieved_chunks"]}
                     HybridRAGSaver.save_retrieval(retrieval_result, self.model_name, dataset_name)
 
         pbar.close()

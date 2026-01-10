@@ -3,15 +3,17 @@
 Graph RAG Question Answering Processor
 
 This module implements Graph RAG: entity retrieval + graph traversal + LLM generation.
+Supports both synchronous and asynchronous (parallel) processing.
 """
 import json
 import os
 import pickle
+import asyncio
 import numpy as np
 import faiss
 import pandas as pd
-from typing import Dict, List, Any, Tuple, Set
-from openai import OpenAI
+from typing import Dict, List, Any, Tuple, Set, Optional
+from openai import OpenAI, AsyncOpenAI
 from tqdm import tqdm
 
 from Config.LLMConfig import LLMConfig
@@ -37,13 +39,22 @@ class GraphRAGProcessor:
         self._load_graph_data()
 
     def _setup_llm_client(self):
-        """Setup LLM client from LLMConfig"""
+        """Setup LLM client from LLMConfig (both sync and async)"""
         model_config = LLMConfig.get_model_config()
 
         self.provider = LLMConfig.PROVIDER
-        self.model_name = model_config["model"]
+        self.model = model_config["model"]  # Full path for API calls
+        # Use model_name for file paths if available, otherwise use model
+        self.model_name = model_config.get("model_name", model_config["model"])
 
+        # Sync client
         self.llm_client = OpenAI(
+            api_key=model_config["api_key"],
+            base_url=model_config["base_url"]
+        )
+
+        # Async client for parallel processing
+        self.async_llm_client = AsyncOpenAI(
             api_key=model_config["api_key"],
             base_url=model_config["base_url"]
         )
@@ -141,7 +152,7 @@ class GraphRAGProcessor:
         try:
             messages = PromptTemplate.get_entity_messages(question)
             response = self.llm_client.chat.completions.create(
-                model=self.model_name,
+                model=self.model,
                 messages=messages,
                 temperature=0.0
             )
@@ -486,6 +497,55 @@ class GraphRAGProcessor:
             for _, doc_id, chunk_idx, text in sources_with_score
         ]
 
+    def retrieve_chunks(self, question: str, top_k: int = None) -> List[Dict[str, Any]]:
+        """Retrieve source sentences for a question (IterativeRAG compatibility)
+
+        This method provides the same interface as NaiveRAGProcessor.retrieve_chunks()
+        to enable GraphRAG to be used as the retriever in IterativeRAG.
+
+        Args:
+            question: The question text
+            top_k: Number of seed entities to retrieve (default: from config)
+
+        Returns:
+            List of retrieved chunks with format: {doc_id, chunk_idx, text, similarity}
+        """
+        # Step 1: Retrieve seed entities
+        seed_entities = self.retrieve_seed_entities(question, top_k)
+
+        if not seed_entities:
+            return []
+
+        # Step 2: Expand subgraph using PPR
+        subgraph_nodes = self.retrieve_subgraph_by_ppr(seed_entities)
+
+        if not subgraph_nodes:
+            return []
+
+        # Step 3: Extract subgraph data (triplets)
+        subgraph_data = self.extract_subgraph_data(subgraph_nodes, seed_entities)
+        triplets = subgraph_data.get("triplets", [])
+
+        if not triplets:
+            return []
+
+        # Step 4: Build entity similarity map for ranking
+        entity_similarities = {
+            self.entity_id_to_text.get(eid, ""): sim
+            for eid, sim in seed_entities
+        }
+
+        # Step 5: Collect source sentences (same format as NaiveRAG chunks)
+        source_sentences = self.collect_source_sentences(triplets, entity_similarities)
+
+        # Add similarity scores to match NaiveRAG chunk format
+        for i, chunk in enumerate(source_sentences):
+            chunk["rank"] = i + 1
+            # Use a default similarity based on rank (actual similarity is embedded in sorting)
+            chunk["similarity"] = 1.0 - (i * 0.01)  # Decreasing similarity by rank
+
+        return source_sentences
+
     def serialize_subgraph(self, triplets: List[List[str]], entity_similarities: Dict[str, float] = None) -> str:
         """Serialize subgraph to text format for LLM using token budget
 
@@ -544,7 +604,7 @@ class GraphRAGProcessor:
             messages = PromptTemplate.get_rag_messages(context, question)
 
             response = self.llm_client.chat.completions.create(
-                model=self.model_name,
+                model=self.model,
                 messages=messages,
                 temperature=RetrieverConfig.RAG_TEMPERATURE,
                 max_tokens=RetrieverConfig.RAG_MAX_TOKENS,
@@ -556,6 +616,101 @@ class GraphRAGProcessor:
         except Exception as e:
             print(f"Error generating answer: {e}")
             return None
+
+    async def extract_query_entities_async(self, question: str) -> List[str]:
+        """Async version: Extract entities from question using LLM
+
+        Args:
+            question: The question text
+
+        Returns:
+            List of extracted entity strings
+        """
+        try:
+            messages = PromptTemplate.get_entity_messages(question)
+            response = await self.async_llm_client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                temperature=0.0
+            )
+            entities = json.loads(response.choices[0].message.content)
+            return entities if isinstance(entities, list) else []
+        except Exception as e:
+            return []
+
+    async def answer_with_context_async(self, question: str, context: str) -> Optional[str]:
+        """Async version: Generate answer using LLM with retrieved context
+
+        Args:
+            question: The question text
+            context: Retrieved context (serialized graph)
+
+        Returns:
+            Answer string, or None if failed
+        """
+        try:
+            messages = PromptTemplate.get_rag_messages(context, question)
+
+            response = await self.async_llm_client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                temperature=RetrieverConfig.RAG_TEMPERATURE,
+                max_tokens=RetrieverConfig.RAG_MAX_TOKENS,
+                timeout=RetrieverConfig.RAG_TIMEOUT
+            )
+
+            return response.choices[0].message.content.strip()
+
+        except Exception as e:
+            print(f"Error generating answer: {e}")
+            return None
+
+    async def retrieve_seed_entities_async(self, question: str, top_k: int = None) -> List[Tuple[int, float]]:
+        """Async version: Retrieve top-k seed entities from entity index
+
+        Args:
+            question: The question text
+            top_k: Number of seed entities to retrieve
+
+        Returns:
+            List of (entity_id, similarity) tuples
+        """
+        if top_k is None:
+            top_k = RetrieverConfig.GRAPH_SEED_ENTITIES
+
+        # Step 1: Extract entities from question using LLM (async)
+        query_entities = await self.extract_query_entities_async(question)
+
+        if not query_entities:
+            query_entities = [question]
+
+        # Step 2: For each extracted entity, find matching graph entities
+        all_matches = {}
+
+        for query_ent in query_entities:
+            ent_embedding = self.embedding_processor.embed_texts([query_ent])
+            ent_embedding = np.ascontiguousarray(ent_embedding, dtype=np.float32)
+            faiss.normalize_L2(ent_embedding)
+
+            distances, indices = self.entity_index.search(ent_embedding, top_k)
+
+            for score, entity_idx in zip(distances[0], indices[0]):
+                if entity_idx == -1:
+                    continue
+
+                similarity = float(score)
+
+                if similarity <= RetrieverConfig.GRAPH_ENTITY_SIMILARITY_THRESHOLD:
+                    continue
+
+                entity_id = self.entity_id_list[entity_idx]
+
+                if entity_id not in all_matches or similarity > all_matches[entity_id]:
+                    all_matches[entity_id] = similarity
+
+        seed_entities = sorted(all_matches.items(), key=lambda x: x[1], reverse=True)[:top_k]
+
+        return seed_entities
 
     def process(self, dataset_name: str, resume: bool = True) -> List[Dict[str, Any]]:
         """Process all questions in the dataset using Graph RAG
@@ -670,6 +825,140 @@ class GraphRAGProcessor:
                         "nodes": subgraph_data["nodes"],
                         "triplets": subgraph_data["triplets"],
                         "source_sentences": source_sentences  # Actual text used in prompt
+                    }
+                    GraphRAGSaver.save_retrieval(retrieval_result, self.model_name, dataset_name)
+
+        pbar.close()
+        print(f"Processing Complete! Processed {len(processed_ids)}/{total_questions} questions")
+
+        return results
+
+    def process_async(
+        self,
+        dataset_name: str,
+        resume: bool = True,
+        max_concurrent: int = 10
+    ) -> List[Dict[str, Any]]:
+        """Process all questions using async parallel processing
+
+        Args:
+            dataset_name: Name of the dataset to process
+            resume: If True, skip already processed questions
+            max_concurrent: Maximum concurrent LLM calls
+
+        Returns:
+            List of results with format [{id, rag_answer}, ...]
+        """
+        return asyncio.run(self._process_async_impl(dataset_name, resume, max_concurrent))
+
+    async def _process_async_impl(
+        self,
+        dataset_name: str,
+        resume: bool = True,
+        max_concurrent: int = 10
+    ) -> List[Dict[str, Any]]:
+        """Internal async implementation of parallel processing"""
+        print(f"Processing questions for dataset: {dataset_name}")
+        print(f"Using Graph RAG with model: {self.model_name}")
+        print(f"Max concurrent requests: {max_concurrent}")
+
+        # Load questions
+        questions = self.load_questions(dataset_name)
+        total_questions = len(questions)
+        print(f"Loaded {total_questions} questions")
+
+        # Load existing results if resuming
+        from RAGCore.Retriever.GraphRAG.GraphRAGSave import GraphRAGSaver
+        results = []
+        processed_ids = set()
+
+        if resume:
+            existing_results = GraphRAGSaver.load_answers(self.model_name, dataset_name)
+            if existing_results:
+                results = existing_results
+                processed_ids = {r['id'] for r in existing_results}
+                print(f"Resuming: Found {len(processed_ids)} already processed questions")
+
+        # Filter questions to process
+        questions_to_process = [
+            q for q in questions
+            if q.get('id') and q.get('question') and q.get('id') not in processed_ids
+        ]
+
+        if not questions_to_process:
+            print("All questions already processed!")
+            return results
+
+        print(f"Processing {len(questions_to_process)} questions...")
+
+        # Semaphore to limit concurrent requests
+        semaphore = asyncio.Semaphore(max_concurrent)
+
+        async def process_single(q_data: Dict) -> Optional[Dict[str, Any]]:
+            """Process a single question with semaphore"""
+            async with semaphore:
+                q_id = q_data['id']
+                question = q_data['question']
+
+                # Step 1: Retrieve seed entities (async LLM call for entity extraction)
+                seed_entities = await self.retrieve_seed_entities_async(question)
+
+                # Build entity_name -> similarity mapping for sorting
+                entity_similarities = {
+                    self.entity_id_to_text.get(entity_id, ""): similarity
+                    for entity_id, similarity in seed_entities
+                }
+
+                # Step 2: Use PPR on full graph to select relevant nodes
+                filtered_nodes = self.retrieve_subgraph_by_ppr(seed_entities)
+
+                # Step 3: Extract subgraph data
+                subgraph_data = self.extract_subgraph_data(filtered_nodes, seed_entities)
+
+                # Step 4: Collect source sentences
+                source_sentences = self.collect_source_sentences(subgraph_data["triplets"], entity_similarities)
+
+                # Step 5: Serialize to context
+                context = self.serialize_subgraph(subgraph_data["triplets"], entity_similarities)
+
+                # Step 6: Generate answer with LLM (async)
+                answer = await self.answer_with_context_async(question, context)
+
+                return {
+                    "id": q_id,
+                    "rag_answer": answer,
+                    "nodes": subgraph_data["nodes"],
+                    "triplets": subgraph_data["triplets"],
+                    "source_sentences": source_sentences
+                }
+
+        # Create all tasks
+        tasks = [
+            asyncio.create_task(process_single(q))
+            for q in questions_to_process
+        ]
+
+        # Process with progress bar
+        pbar = tqdm(total=len(tasks), desc="Processing (parallel)", unit="q")
+
+        for coro in asyncio.as_completed(tasks):
+            result = await coro
+            pbar.update(1)
+
+            if result:
+                q_id = result["id"]
+                answer_result = {"id": q_id, "rag_answer": result["rag_answer"]}
+                results.append(answer_result)
+                processed_ids.add(q_id)
+
+                # Save incrementally
+                if resume:
+                    GraphRAGSaver.save_answer(answer_result, self.model_name, dataset_name)
+                    retrieval_result = {
+                        "id": q_id,
+                        "nodes": result["nodes"],
+                        "triplets": result["triplets"],
+                        "source_sentences": result["source_sentences"]
                     }
                     GraphRAGSaver.save_retrieval(retrieval_result, self.model_name, dataset_name)
 

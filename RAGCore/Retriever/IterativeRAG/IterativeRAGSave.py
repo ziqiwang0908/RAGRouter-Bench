@@ -15,15 +15,16 @@ class IterativeRAGSaver:
     """Save and load Iterative RAG results"""
 
     @staticmethod
-    def save_answer(answer_data: Dict[str, Any], model_name: str, dataset_name: str) -> None:
+    def save_answer(answer_data: Dict[str, Any], model_name: str, dataset_name: str, retriever_type: str = "naive") -> None:
         """Save a single answer to JSONL file (incremental save)
 
         Args:
             answer_data: Dictionary with keys: id, rag_answer, rounds
             model_name: Name of the LLM model
             dataset_name: Name of the dataset
+            retriever_type: Type of base retriever ("naive" or "graph")
         """
-        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name)
+        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name, retriever_type)
         output_dir = os.path.dirname(answer_file)
         PathConfig.ensure_dir(output_dir)
 
@@ -32,15 +33,16 @@ class IterativeRAGSaver:
             f.write(json.dumps(answer_data, ensure_ascii=False) + '\n')
 
     @staticmethod
-    def save_retrieval(retrieval_data: Dict[str, Any], model_name: str, dataset_name: str) -> None:
+    def save_retrieval(retrieval_data: Dict[str, Any], model_name: str, dataset_name: str, retriever_type: str = "naive") -> None:
         """Save a single retrieval result to JSONL file (incremental save)
 
         Args:
             retrieval_data: Dictionary with keys: id, retrieved_chunks, history
             model_name: Name of the LLM model
             dataset_name: Name of the dataset
+            retriever_type: Type of base retriever ("naive" or "graph")
         """
-        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name)
+        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name, retriever_type)
         output_dir = os.path.dirname(answer_file)
         PathConfig.ensure_dir(output_dir)
 
@@ -51,15 +53,16 @@ class IterativeRAGSaver:
             f.write(json.dumps(retrieval_data, ensure_ascii=False) + '\n')
 
     @staticmethod
-    def save_all(results: List[Dict[str, Any]], model_name: str, dataset_name: str) -> None:
+    def save_all(results: List[Dict[str, Any]], model_name: str, dataset_name: str, retriever_type: str = "naive") -> None:
         """Save all answer results to JSONL file
 
         Args:
             results: List of answer dictionaries
             model_name: Name of the LLM model
             dataset_name: Name of the dataset
+            retriever_type: Type of base retriever ("naive" or "graph")
         """
-        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name)
+        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name, retriever_type)
         output_dir = os.path.dirname(answer_file)
         PathConfig.ensure_dir(output_dir)
 
@@ -72,15 +75,16 @@ class IterativeRAGSaver:
         print(f"  - answer.jsonl: {len(results)} answers")
 
     @staticmethod
-    def save_all_retrievals(retrievals: List[Dict[str, Any]], model_name: str, dataset_name: str) -> None:
+    def save_all_retrievals(retrievals: List[Dict[str, Any]], model_name: str, dataset_name: str, retriever_type: str = "naive") -> None:
         """Save all retrieval results to JSONL file
 
         Args:
             retrievals: List of retrieval dictionaries
             model_name: Name of the LLM model
             dataset_name: Name of the dataset
+            retriever_type: Type of base retriever ("naive" or "graph")
         """
-        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name)
+        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name, retriever_type)
         output_dir = os.path.dirname(answer_file)
         PathConfig.ensure_dir(output_dir)
 
@@ -94,17 +98,18 @@ class IterativeRAGSaver:
         print(f"  - retrieval.jsonl: {len(retrievals)} retrieval results")
 
     @staticmethod
-    def load_answers(model_name: str, dataset_name: str) -> Optional[List[Dict[str, Any]]]:
+    def load_answers(model_name: str, dataset_name: str, retriever_type: str = "naive") -> Optional[List[Dict[str, Any]]]:
         """Load existing answers from JSONL file
 
         Args:
             model_name: Name of the LLM model
             dataset_name: Name of the dataset
+            retriever_type: Type of base retriever ("naive" or "graph")
 
         Returns:
             List of answer dictionaries, or None if file doesn't exist
         """
-        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name)
+        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name, retriever_type)
 
         if not os.path.exists(answer_file):
             return None
@@ -118,17 +123,18 @@ class IterativeRAGSaver:
         return answers
 
     @staticmethod
-    def load_retrievals(model_name: str, dataset_name: str) -> Optional[List[Dict[str, Any]]]:
+    def load_retrievals(model_name: str, dataset_name: str, retriever_type: str = "naive") -> Optional[List[Dict[str, Any]]]:
         """Load existing retrieval results from JSONL file
 
         Args:
             model_name: Name of the LLM model
             dataset_name: Name of the dataset
+            retriever_type: Type of base retriever ("naive" or "graph")
 
         Returns:
             List of retrieval dictionaries, or None if file doesn't exist
         """
-        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name)
+        answer_file = PathConfig.get_iterative_rag_path(model_name, dataset_name, retriever_type)
         output_dir = os.path.dirname(answer_file)
         retrieval_file = os.path.join(output_dir, "retrieval.jsonl")
 
