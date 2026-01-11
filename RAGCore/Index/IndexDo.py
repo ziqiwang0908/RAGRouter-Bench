@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 import faiss
 import numpy as np
 from typing import Dict, List, Any

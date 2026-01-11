@@ -1,5 +1,3 @@
-# -*- coding: utf-8 -*-
-
 class PromptTemplate:
     """Prompt templates for knowledge extraction (optimized for DeepSeek prompt caching)"""
 
@@ -136,10 +134,8 @@ A: I cannot answer
 - Does your answer directly address the prompt?
 - Is it fully supported by the text?"""
 
-    # ============================================
+    
     # Iterative RAG Prompts
-    # ============================================
-
     ITERATIVE_EVAL_SYSTEM = """You are an answer evaluation assistant. Assess whether the answer adequately addresses the question.
 
 ### TASK:
@@ -156,10 +152,8 @@ Respond ONLY in JSON with exactly these fields:
 4. The "sub_question" should be a focused query suitable for document retrieval
 5. If sufficient, set "sub_question" to null"""
 
-    # ============================================
+    
     # Evaluation Prompts
-    # ============================================
-
     ANSWER_LABEL_SYSTEM = """You are evaluating final answer correctness.
 
 Classify the predicted answer into ONE of the following categories:
@@ -276,10 +270,8 @@ Context: {context if context else "None"}"""
             {"role": "user", "content": user_message}
         ]
 
-    # ============================================
+    
     # Evaluation Methods
-    # ============================================
-
     @staticmethod
     def get_answer_label_messages(question: str, ground_truth: str, predicted: str):
         """Get messages for classifying answer correctness
@@ -303,10 +295,8 @@ Predicted Answer: {predicted}"""
             {"role": "user", "content": user_message}
         ]
 
-    # ============================================
+    
     # Query Generation Prompts
-    # ============================================
-
     SINGLE_HOP_GEN_SYSTEM = """You are a dataset creator. Generate a simple factual question based on the passage.
 
 ### CRITICAL REQUIREMENT (Self-Containment):
@@ -379,10 +369,8 @@ OR
   "answer": "The final answer from the last Doc"
 }}"""
 
-    # ============================================
+    
     # Query Generation Methods
-    # ============================================
-
     @staticmethod
     def get_single_hop_gen_messages(passage: str):
         """Get messages for single-hop query generation

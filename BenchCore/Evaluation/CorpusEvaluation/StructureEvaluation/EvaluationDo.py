@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 import networkx as nx
 from typing import Dict, Any
 from collections import Counter

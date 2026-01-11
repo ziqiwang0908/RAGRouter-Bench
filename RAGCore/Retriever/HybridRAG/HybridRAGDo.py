@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Hybrid RAG Retrieval and Answer Processor
 

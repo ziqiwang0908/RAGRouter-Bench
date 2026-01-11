@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 LLM Direct Question Answering Processor
 

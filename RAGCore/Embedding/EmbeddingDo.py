@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 import numpy as np
 from openai import OpenAI
 from typing import Dict, List

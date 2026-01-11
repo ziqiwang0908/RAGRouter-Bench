@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Query Generation Processor
 
@@ -46,10 +45,8 @@ class QueryGenerator:
 
         print(f"Initialized LLM: Provider={self.provider}, Model={self.model_name}")
 
-    # ============================================
-    # Single-hop Query Generation
-    # ============================================
 
+    # Single-hop Query Generation
     def generate_single_hop(self, passage: str, doc_id: int, index: int) -> Optional[Dict[str, Any]]:
         """Generate a single-hop factual query from a passage
 
@@ -134,10 +131,8 @@ class QueryGenerator:
             print(f"Error generating single-hop query after {LLMConfig.MAX_RETRIES} retries: {e}")
             return None
 
-    # ============================================
-    # Multi-hop Query Generation
-    # ============================================
 
+    # Multi-hop Query Generation
     def generate_multihop(
         self,
         documents: List[str],
@@ -245,10 +240,8 @@ class QueryGenerator:
             print(f"Error generating multi-hop query after {LLMConfig.MAX_RETRIES} retries: {e}")
             return None
 
-    # ============================================
-    # Summary Query Generation
-    # ============================================
 
+    # Summary Query Generation
     def generate_summary(
         self,
         entity: str,
@@ -374,9 +367,9 @@ class QueryGenerator:
             print(f"Error generating summary query after {LLMConfig.MAX_RETRIES} retries: {e}")
             return None
 
-    # ============================================
+
     # Batch Processing
-    # ============================================
+
 
     async def generate_batch_async(
         self,
@@ -467,9 +460,9 @@ class QueryGenerator:
             self.generate_batch_async(samples, query_type, max_concurrent, start_index)
         )
 
-    # ============================================
+
     # Validated Multi-hop Generation
-    # ============================================
+
 
     def generate_multihop_validated(
         self,
@@ -639,9 +632,9 @@ class QueryGenerator:
 
         return valid_queries[:target_count]
 
-    # ============================================
+
     # Utility Methods
-    # ============================================
+
 
     def _parse_json_response(self, content: str) -> Optional[Dict[str, Any]]:
         """Parse JSON from LLM response, handling markdown code blocks

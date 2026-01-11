@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Naive RAG Question Answering Processor
 

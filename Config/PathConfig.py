@@ -4,15 +4,12 @@ import os
 class PathConfig:
     """Configuration for all file paths"""
 
-    # ============================================
     # Root Directories
-    # ============================================
-    PROJECT_ROOT = "/common/home/xz778/ziqiwang"
+    PROJECT_ROOT = ""
     DATASET_ROOT = os.path.join(PROJECT_ROOT, "Dataset")
 
-    # ============================================
+
     # Raw Data Paths
-    # ============================================
     RAW_DATA_DIR = os.path.join(DATASET_ROOT, "RawData")
 
     @staticmethod
@@ -25,9 +22,8 @@ class PathConfig:
         """Get question file path for a dataset"""
         return os.path.join(PathConfig.RAW_DATA_DIR, dataset_name, "Question.json")
 
-    # ============================================
+
     # Processed Data Paths
-    # ============================================
     PROCESSED_DATA_DIR = os.path.join(DATASET_ROOT, "ProcessedData")
 
     # Subdirectories for different processed data types
@@ -56,15 +52,13 @@ class PathConfig:
         """Get graph result path for a dataset"""
         return os.path.join(PathConfig.GRAPH_DIR, dataset_name)
 
-    # ============================================
+
     # Retrieval Result Data Paths
-    # ============================================
     RETRIEVAL_RESULT_DIR = os.path.join(DATASET_ROOT, "RetrievalResultData")
 
     @staticmethod
     def get_llm_direct_path(model_name: str, dataset_name: str) -> str:
         """Get LLM Direct result path
-
         Returns: /Dataset/RetrievalResultData/LLMDirect/{model}/{dataset}/answer.jsonl
         """
         result_dir = os.path.join(PathConfig.RETRIEVAL_RESULT_DIR, "LLMDirect", model_name, dataset_name)
@@ -73,7 +67,6 @@ class PathConfig:
     @staticmethod
     def get_naive_rag_path(model_name: str, dataset_name: str) -> str:
         """Get Naive RAG result path
-
         Returns: /Dataset/RetrievalResultData/NaiveRAG/{model}/{dataset}/answer.jsonl
         """
         result_dir = os.path.join(PathConfig.RETRIEVAL_RESULT_DIR, "NaiveRAG", model_name, dataset_name)
@@ -82,7 +75,6 @@ class PathConfig:
     @staticmethod
     def get_graph_rag_path(model_name: str, dataset_name: str) -> str:
         """Get Graph RAG result path
-
         Returns: /Dataset/RetrievalResultData/GraphRAG/{model}/{dataset}/answer.jsonl
         """
         result_dir = os.path.join(PathConfig.RETRIEVAL_RESULT_DIR, "GraphRAG", model_name, dataset_name)
@@ -91,7 +83,6 @@ class PathConfig:
     @staticmethod
     def get_hybrid_rag_path(model_name: str, dataset_name: str) -> str:
         """Get Hybrid RAG result path
-
         Returns: /Dataset/RetrievalResultData/HybridRAG/{model}/{dataset}/answer.jsonl
         """
         result_dir = os.path.join(PathConfig.RETRIEVAL_RESULT_DIR, "HybridRAG", model_name, dataset_name)
@@ -111,15 +102,13 @@ class PathConfig:
         result_dir = os.path.join(PathConfig.RETRIEVAL_RESULT_DIR, "IterativeRAG", model_name, retriever_type, dataset_name)
         return os.path.join(result_dir, "answer.jsonl")
 
-    # ============================================
+
     # Query Generation Data Paths
-    # ============================================
     QUERY_GENERATION_DIR = os.path.join(DATASET_ROOT, "QueryGenerationData")
 
     @staticmethod
     def get_query_generation_dir(dataset_name: str) -> str:
         """Get query generation directory for a dataset
-
         Returns: /Dataset/QueryGenerationData/{dataset}/
         """
         return os.path.join(PathConfig.QUERY_GENERATION_DIR, dataset_name)
@@ -127,7 +116,6 @@ class PathConfig:
     @staticmethod
     def get_query_raw_dir(dataset_name: str) -> str:
         """Get raw query output directory
-
         Returns: /Dataset/QueryGenerationData/{dataset}/raw/
         """
         return os.path.join(PathConfig.QUERY_GENERATION_DIR, dataset_name, "raw")
@@ -135,7 +123,6 @@ class PathConfig:
     @staticmethod
     def get_query_validation_dir(dataset_name: str) -> str:
         """Get validation result directory
-
         Returns: /Dataset/QueryGenerationData/{dataset}/validation/
         """
         return os.path.join(PathConfig.QUERY_GENERATION_DIR, dataset_name, "validation")
@@ -143,14 +130,13 @@ class PathConfig:
     @staticmethod
     def get_query_final_path(dataset_name: str) -> str:
         """Get final questions.json path
-
         Returns: /Dataset/QueryGenerationData/{dataset}/questions.json
         """
         return os.path.join(PathConfig.QUERY_GENERATION_DIR, dataset_name, "questions.json")
 
-    # ============================================
+
     # Evaluation Data Paths
-    # ============================================
+
     EVALUATION_DATA_DIR = os.path.join(DATASET_ROOT, "EvaluationData")
     RESULT_EVAL_DIR = os.path.join(EVALUATION_DATA_DIR, "ResultEvaluation")
     CORPUS_EVAL_DIR = os.path.join(EVALUATION_DATA_DIR, "CorpusEvaluation")
@@ -174,10 +160,8 @@ class PathConfig:
             return os.path.join(eval_dir, f"{method}_{retriever_type}.json")
         return os.path.join(eval_dir, f"{method}.json")
 
-    # ============================================
-    # Corpus Evaluation Paths
-    # ============================================
 
+    # Corpus Evaluation Paths
     @staticmethod
     def get_corpus_eval_path(dataset_name: str, eval_type: str = None) -> str:
         """Get corpus evaluation result path"""
@@ -185,21 +169,18 @@ class PathConfig:
             return os.path.join(PathConfig.CORPUS_EVAL_DIR, eval_type, dataset_name)
         return os.path.join(PathConfig.CORPUS_EVAL_DIR, dataset_name)
 
-    # ============================================
+
     # Cache Paths
-    # ============================================
     CACHE_DIR = os.path.join(PROJECT_ROOT, "cache")
     EMBEDDING_CACHE_DIR = os.path.join(CACHE_DIR, "embeddings")
     LLM_CACHE_DIR = os.path.join(CACHE_DIR, "llm_responses")
 
-    # ============================================
+
     # Log Paths
-    # ============================================
     LOG_DIR = os.path.join(PROJECT_ROOT, "logs")
 
-    # ============================================
+
     # Helper Methods
-    # ============================================
     @staticmethod
     def ensure_dir(path: str) -> None:
         """Create directory if it doesn't exist"""

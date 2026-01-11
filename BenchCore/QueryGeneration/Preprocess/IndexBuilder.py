@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Index Builder for Query Generation
 

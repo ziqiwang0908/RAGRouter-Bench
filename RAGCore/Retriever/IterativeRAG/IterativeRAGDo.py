@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Iterative RAG Processor
 

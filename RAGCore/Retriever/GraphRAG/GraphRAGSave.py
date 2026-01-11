@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Graph RAG Result Saver
 

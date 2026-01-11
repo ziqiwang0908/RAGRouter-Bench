@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 import json
 import asyncio
 import networkx as nx

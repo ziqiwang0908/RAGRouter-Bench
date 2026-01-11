@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Hybrid RAG Result Saver
 

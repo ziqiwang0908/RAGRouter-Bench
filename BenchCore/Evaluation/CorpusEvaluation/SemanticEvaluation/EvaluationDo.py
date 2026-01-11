@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 import numpy as np
 from typing import Dict, Any
 from sklearn.neighbors import NearestNeighbors

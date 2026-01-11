@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Query Validation Processor
 
@@ -46,10 +45,8 @@ class QueryValidator:
 
         print(f"Initialized Validator LLM: Provider={self.provider}, Model={self.model_name}")
 
-    # ============================================
-    # 1. Answerable Check
-    # ============================================
 
+    # 1. Answerable Check
     def check_answerable(self, query: Dict[str, Any]) -> Dict[str, Any]:
         """Check if query can be answered with supporting documents
 
@@ -127,10 +124,8 @@ class QueryValidator:
             "reason": "Answer matches" if passed else "Answer does not match"
         }
 
-    # ============================================
-    # 2. Shortcut Detection (Multi-hop only)
-    # ============================================
 
+    # 2. Shortcut Detection (Multi-hop only)
     def check_shortcut(self, query: Dict[str, Any]) -> Dict[str, Any]:
         """Check if multi-hop query has shortcuts
 
@@ -236,10 +231,8 @@ class QueryValidator:
             "reason": f"Shortcut detected: {shortcut_type}" if not passed else "No shortcuts"
         }
 
-    # ============================================
-    # 3. Leak Detection
-    # ============================================
 
+    # 3. Leak Detection
     def check_leak(self, query: Dict[str, Any]) -> Dict[str, Any]:
         """Check if answer is leaked in question or known by LLM
 
@@ -323,10 +316,8 @@ class QueryValidator:
             "reason": f"Leak detected: {leak_type}" if not passed else "No leaks"
         }
 
-    # ============================================
-    # Combined Validation
-    # ============================================
 
+    # Combined Validation
     def validate(self, query: Dict[str, Any]) -> Dict[str, Any]:
         """Run all validation checks on a query
 
@@ -379,10 +370,8 @@ class QueryValidator:
             "overall_passed": overall_passed
         }
 
-    # ============================================
-    # Batch Validation
-    # ============================================
 
+    # Batch Validation
     async def validate_batch_async(
         self,
         queries: List[Dict[str, Any]],
@@ -431,10 +420,8 @@ class QueryValidator:
         """
         return asyncio.run(self.validate_batch_async(queries, max_concurrent))
 
-    # ============================================
-    # Helper Methods
-    # ============================================
 
+    # Helper Methods
     def _build_context(self, supporting_facts: List[Dict[str, Any]]) -> str:
         """Build context string from supporting facts
 

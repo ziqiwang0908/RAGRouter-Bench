@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Chain Builder for Query Generation
 
@@ -30,10 +29,8 @@ class ChainBuilder:
 
         random.seed(seed)
 
-    # ============================================
-    # Single-hop Sample Preparation
-    # ============================================
 
+    # Single-hop Sample Preparation
     def prepare_single_hop_samples(
         self,
         n: int,
@@ -81,10 +78,8 @@ class ChainBuilder:
 
         return samples
 
-    # ============================================
-    # Multi-hop Chain Building (Random Walk)
-    # ============================================
 
+    # Multi-hop Chain Building (Random Walk)
     def prepare_multihop_chains(
         self,
         n: int,
@@ -212,10 +207,8 @@ class ChainBuilder:
             "chunk_indices": chain_chunk_indices
         }
 
-    # ============================================
-    # Summary Cluster Building
-    # ============================================
 
+    # Summary Cluster Building
     def prepare_summary_clusters(
         self,
         n: int,
@@ -328,10 +321,8 @@ class ChainBuilder:
 
         return clusters
 
-    # ============================================
-    # Combined Preparation
-    # ============================================
 
+    # Combined Preparation
     def prepare_all_samples(
         self,
         single_hop_count: int = 100,

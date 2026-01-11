@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 import json
 import tiktoken
 from typing import List, Dict, Any

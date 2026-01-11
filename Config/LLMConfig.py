@@ -1,22 +1,18 @@
-# -*- coding: utf-8 -*-
 import os
 from dotenv import load_dotenv
 
 # Load environment variables
-load_dotenv("/common/home/xz778/ziqiwang/.env")
+load_dotenv("")
 
 class LLMConfig:
     """Configuration for Large Language Models"""
 
-    # ============================================
     # LLM Provider
-    # ============================================
     # Options: "openai", "anthropic", "deepseek", "llama" (local vLLM)
     PROVIDER = "deepseek"
 
-    # ============================================
+
     # Model Selection
-    # ============================================
     OPENAI_MODEL = "gpt-4o"                    # or "gpt-4", "gpt-3.5-turbo"
     ANTHROPIC_MODEL = "claude-3-5-sonnet-20241022"
     DEEPSEEK_MODEL = "deepseek-chat"
@@ -24,45 +20,39 @@ class LLMConfig:
     LLAMA_MODEL = "/common/users/xz778/ziqiwang/models/Llama-3.1-8B-Instruct-AWQ"
     LLAMA_MODEL_NAME = "llama-3.1-8b-awq"  # Simple name for file paths (no slashes)
 
-    # ============================================
+
     # API Configuration
-    # ============================================
     OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
     ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
     DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
     HUGGINGFACE_API_KEY = os.getenv("HUGGINGFACE_API_KEY")
 
-    # ============================================
+
     # API Base URLs
-    # ============================================
     OPENAI_BASE_URL = "https://api.openai.com/v1"
     DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1"
     ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1"
     LLAMA_BASE_URL = "http://localhost:8000/v1"
 
-    # ============================================
+
     # Generation Parameters
-    # ============================================
     TEMPERATURE = 0.7                          # Randomness (0.0-2.0)
     MAX_TOKENS = 1000                          # Maximum tokens in response
     TOP_P = 0.9                                # Nucleus sampling
 
-    # ============================================
+
     # API Request Settings
-    # ============================================
     TIMEOUT = 60                               # Request timeout in seconds
     MAX_RETRIES = 3                            # Number of retries on failure
     RETRY_DELAY = 2                            # Delay between retries in seconds
 
-    # ============================================
+
     # Response Format
-    # ============================================
     STREAM = False                             # Stream responses
     RESPONSE_FORMAT = "text"                   # "text" or "json"
 
-    # ============================================
+
     # Helper Methods
-    # ============================================
     @staticmethod
     def get_model_config():
         """Get current model configuration based on PROVIDER
