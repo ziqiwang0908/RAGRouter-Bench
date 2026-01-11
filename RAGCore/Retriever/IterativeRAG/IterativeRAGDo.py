@@ -130,10 +130,7 @@ class IterativeRAGProcessor:
             print(f"Error evaluating answer: {e}")
             return {"sufficient": False, "reason": str(e), "sub_question": None}
 
-    # ============================================
     # Async LLM Methods for Parallel Processing
-    # ============================================
-
     async def generate_direct_async(self, question: str) -> str:
         """Async: Generate answer without context (Round 0)"""
         try:

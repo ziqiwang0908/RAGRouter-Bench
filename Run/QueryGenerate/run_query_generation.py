@@ -53,9 +53,7 @@ class QueryGenerationPipeline:
         os.makedirs(PathConfig.get_query_raw_dir(dataset_name), exist_ok=True)
         os.makedirs(PathConfig.get_query_validation_dir(dataset_name), exist_ok=True)
 
-    # ============================================
     # Step 1: Generate
-    # ============================================
 
     def step1_generate(
         self,
@@ -184,9 +182,7 @@ class QueryGenerationPipeline:
         print(f"\n[Step 1 Complete] Generated: {results}")
         return results
 
-    # ============================================
     # Step 2: Validate
-    # ============================================
 
     def step2_validate(
         self,
@@ -335,9 +331,8 @@ class QueryGenerationPipeline:
 
         return results
 
-    # ============================================
+
     # Step 3: Filter
-    # ============================================
 
     def step3_filter(
         self,
@@ -411,9 +406,8 @@ class QueryGenerationPipeline:
         print(f"Breakdown: {results}")
         return results
 
-    # ============================================
+
     # Full Pipeline
-    # ============================================
 
     def run(
         self,

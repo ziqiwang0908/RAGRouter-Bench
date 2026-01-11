@@ -38,11 +38,7 @@ import os
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, PROJECT_ROOT)
 
-
-# ============================================================================
 # Process Commands
-# ============================================================================
-
 def cmd_process_embedding(args):
     """Generate embeddings for a dataset"""
     from RAGCore.Chunk.ChunkDo import ChunkProcessor
@@ -143,10 +139,7 @@ def cmd_process_all(args):
     return 0
 
 
-# ============================================================================
 # Retrieve Commands
-# ============================================================================
-
 def cmd_retrieve_naive(args):
     """Run Naive RAG retrieval (with parallel processing)"""
     from RAGCore.Retriever.NaiveRAG.NaiveRAGDo import NaiveRAGProcessor
@@ -363,10 +356,7 @@ def cmd_evaluate_structure(args):
     return 0
 
 
-# ============================================================================
 # Pipeline Command
-# ============================================================================
-
 def cmd_pipeline(args):
     """Run full pipeline: process -> retrieve -> evaluate"""
     print("=" * 60)
@@ -415,10 +405,7 @@ def cmd_pipeline(args):
     return 0
 
 
-# ============================================================================
 # Main Entry Point
-# ============================================================================
-
 def main():
     parser = argparse.ArgumentParser(
         prog="AdaptiveRAG-Bench",
@@ -434,7 +421,7 @@ Examples:
     )
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
-    # ========== Process Subcommand ==========
+    # Process Subcommand
     process_parser = subparsers.add_parser("process", help="Data preprocessing")
     process_sub = process_parser.add_subparsers(dest="process_cmd")
 
@@ -480,7 +467,7 @@ Examples:
                          help="Method to retry (naive or graph)")
     p_retry.add_argument("--max-concurrent", type=int, default=10, help="Max concurrent LLM calls (default: 10)")
 
-    # ========== Evaluate Subcommand ==========
+    # Evaluate Subcommand
     evaluate_parser = subparsers.add_parser("evaluate", help="Run evaluation")
     evaluate_sub = evaluate_parser.add_subparsers(dest="evaluate_cmd")
 
@@ -506,7 +493,7 @@ Examples:
     e_struct = evaluate_sub.add_parser("structure", help="Evaluate graph structure")
     e_struct.add_argument("--dataset", type=str, required=True, help="Dataset name")
 
-    # ========== Pipeline Subcommand ==========
+    # Pipeline Subcommand
     pipeline_parser = subparsers.add_parser("pipeline", help="Run full pipeline")
     pipeline_parser.add_argument("--dataset", type=str, required=True, help="Dataset name")
     pipeline_parser.add_argument("--method", type=str, default="graph",

@@ -9,7 +9,7 @@
 
 ![Framework Architecture](Image/Retrieval.png)
 
-AdaptiveRAG-Bench is the first benchmark designed to evaluate **Query-Corpus Compatibility** in RAG systems. It provides a unified framework for comparing different RAG paradigms (Naive, Graph, Hybrid, Iterative) and helps determine which retrieval strategy works best for different query-corpus combinations.
+RAGRouter-Bench is the first benchmark designed to evaluate **Query-Corpus Compatibility** in RAG systems. It provides a unified framework for comparing different RAG paradigms (Naive, Graph, Hybrid, Iterative) and helps determine which retrieval strategy works best for different query-corpus combinations.
 
 ## 🔥 News
 - **[2025-12]** Code released.
@@ -24,8 +24,8 @@ AdaptiveRAG-Bench is the first benchmark designed to evaluate **Query-Corpus Com
 ## 🛠️ Installation
 
 ```bash
-git clone https://github.com/ziqiwang0908/AdaptiveRAG-Bench.git
-cd AdaptiveRAG-Bench
+git clone https://github.com/ziqiwang0908/RAGRouter-Bench.git
+cd RAGRouter-Bench
 
 # Create environment
 conda env create -f environment.yml
@@ -57,7 +57,7 @@ Download the datasets from [Google Drive](https://drive.google.com/file/d/1C-Z0H
 
 ## 🚀 Quick Start
 
-AdaptiveRAG-Bench provides a unified CLI entry point `main.py` for all pipeline stages: Processing, Retrieval, and Evaluation.
+RAGRouter-Bench provides a unified CLI entry point `main.py` for all pipeline stages: Processing, Retrieval, and Evaluation.
 
 ### 1. Data Processing & Indexing
 Preprocessing involves text chunking, embedding generation, and (optional) graph construction.
@@ -152,16 +152,3 @@ Note: Model selection (DeepSeek/OpenAI) is configured in `.env` file.
 | **Semantic** | **Intrinsic Dim** | Estimated intrinsic dimensionality (via **TwoNN**), proxy for semantic complexity |
 | | **Hubness** | Degree of semantic crowding (k-nearest neighbor skewness) |
 | | **Dispersion** | Average distance to the centroid, measuring semantic homogeneity |
-
-## 📝 Citation
-
-If you find this benchmark or code useful in your research, please cite our paper:
-
-```bibtex
-@article{AdaptiveRAGBench2025,
-  title={AdaptiveRAG-Bench: A Benchmark for Query-Corpus Compatibility in Retrieval-Augmented Generation},
-  author={},
-  journal={arXiv preprint},
-  year={2025}
-}
-```
