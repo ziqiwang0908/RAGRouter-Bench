@@ -1,5 +1,3 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
 """
 AdaptiveRAG-Bench: A Comprehensive RAG Benchmark Framework
 
@@ -443,7 +441,7 @@ Examples:
     p_all.add_argument("--dataset", type=str, required=True, help="Dataset name")
     p_all.add_argument("--no-resume", action="store_true", help="Don't resume from existing")
 
-    # ========== Retrieve Subcommand ==========
+    # Retrieve Subcommand
     retrieve_parser = subparsers.add_parser("retrieve", help="Run RAG retrieval")
     retrieve_sub = retrieve_parser.add_subparsers(dest="retrieve_cmd")
 
