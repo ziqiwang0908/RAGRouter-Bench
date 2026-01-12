@@ -27,7 +27,7 @@ import argparse
 from typing import Dict, List, Any
 
 # Add project root to path
-PROJECT_ROOT = "/common/home/xz778/ziqiwang"
+PROJECT_ROOT = ""
 sys.path.insert(0, PROJECT_ROOT)
 
 from Config.PathConfig import PathConfig

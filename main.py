@@ -1,33 +1,3 @@
-"""
-AdaptiveRAG-Bench: A Comprehensive RAG Benchmark Framework
-
-This is the main entry point for the RAG benchmark framework.
-It provides a unified CLI interface for all operations.
-
-Usage:
-    # Data Processing
-    python main.py process embedding --dataset musique
-    python main.py process index --dataset musique
-    python main.py process graph --dataset musique
-    python main.py process all --dataset musique
-
-    # RAG Retrieval
-    python main.py retrieve naive --dataset musique
-    python main.py retrieve graph --dataset musique
-    python main.py retrieve hybrid --dataset musique
-    python main.py retrieve iterative --dataset musique
-    python main.py retrieve llm_direct --dataset musique
-
-    # Evaluation
-    python main.py evaluate result --dataset musique --method graph_rag
-    python main.py evaluate semantic --dataset musique
-    python main.py evaluate structure --dataset musique
-
-    # Full Pipeline
-    python main.py pipeline --dataset musique --method graph
-
-Author: ziqiwang0908
-"""
 import argparse
 import sys
 import os
@@ -406,7 +376,7 @@ def cmd_pipeline(args):
 # Main Entry Point
 def main():
     parser = argparse.ArgumentParser(
-        prog="AdaptiveRAG-Bench",
+        prog="RAGRouter-Bench",
         description="A Comprehensive RAG Benchmark Framework",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""

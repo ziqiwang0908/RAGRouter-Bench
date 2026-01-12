@@ -17,7 +17,7 @@ class LLMConfig:
     ANTHROPIC_MODEL = "claude-3-5-sonnet-20241022"
     DEEPSEEK_MODEL = "deepseek-chat"
     HUGGINGFACE_MODEL = "meta-llama/Llama-2-70b-chat-hf"
-    LLAMA_MODEL = "/common/users/xz778/ziqiwang/models/Llama-3.1-8B-Instruct-AWQ"
+    LLAMA_MODEL = "models/Llama-3.1-8B-Instruct-AWQ"
     LLAMA_MODEL_NAME = "llama-3.1-8b-awq"  # Simple name for file paths (no slashes)
 
 
