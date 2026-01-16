@@ -16,9 +16,6 @@ RAGRouter-Bench is the first benchmark designed to evaluate **Query-Corpus Compa
 - Comprises **7,727 queries** over **21,460 documents**
 - Supports systematic analysis of routing behaviors across diverse settings
 
-## 🔥 News
-- **[2025-01]** Paper submitted to ACL 2025.
-- **[2025-01]** Code and dataset released.
 
 ## 🌟 Features
 
