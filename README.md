@@ -252,10 +252,12 @@ RAGRouter-Bench/
 ## 📄 Citation
 
 ```bibtex
-@inproceedings{ragrouterbench2025,
-  title={RAGRouter-Bench: A Benchmark for Adaptive RAG Routing},
-  author={Anonymous},
-  year={2026}
+@article{wang2026ragrouterbench,
+  title={RAGRouter-Bench: A Dataset and Benchmark for Adaptive RAG Routing},
+  author={Wang, Ziqi and Zhu, Xi and Lin, Shuhang and Xue, Haochen and Guo, Minghao and Zhang, Yongfeng},
+  journal={arXiv preprint arXiv:2602.00296},
+  year={2026},
+  url={https://arxiv.org/abs/2602.00296}
 }
 ```
 
