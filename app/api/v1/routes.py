@@ -1,6 +1,7 @@
 import uuid
 from typing import Literal, Optional
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +10,7 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.models.rag import RetrievalRun
 from app.schemas.chunking import ChunkingConfig, ChunkingStrategy
-from app.services.indexing.qdrant_adapter import OpenAIEmbedder, QdrantVectorStore
+from app.services.indexing.qdrant_adapter import LocalEmbedder, QdrantVectorStore
 from app.services.pipeline import ingest_and_index_file
 from app.services.retrieval.naive_and_llm import LLMDirectRetriever, NaiveRAGRetriever
 
@@ -24,19 +25,33 @@ class QueryRequest(BaseModel):
     model: Optional[str] = None
 
 
-def get_llm_client() -> AsyncOpenAI:
+def get_llm_client(request: Request) -> AsyncOpenAI:
+    client = getattr(request.app.state, "llm_client", None)
+    if client is not None:
+        return client
     return AsyncOpenAI(
-        api_key=settings.OPENAI_API_KEY or None,
+        api_key=settings.active_llm_api_key or None,
         base_url=settings.LLM_BASE_URL,
     )
 
 
-def get_vector_store() -> QdrantVectorStore:
+def get_vector_store(request: Request) -> QdrantVectorStore:
+    store = getattr(request.app.state, "vector_store", None)
+    if store is not None:
+        return store
     return QdrantVectorStore()
+
+
+def get_embedder(request: Request) -> LocalEmbedder:
+    embedder = getattr(request.app.state, "embedder", None)
+    if embedder is not None:
+        return embedder
+    return LocalEmbedder(model_name=settings.EMBEDDING_MODEL)
 
 
 @router.post("/ingest")
 async def ingest_endpoint(
+    request: Request,
     file: UploadFile = File(...),
     corpus_name: str = Form(...),
     strategy: ChunkingStrategy = Form(ChunkingStrategy.RECURSIVE),
@@ -53,13 +68,19 @@ async def ingest_endpoint(
         parent_chunk_size=parent_chunk_size,
         similarity_threshold=similarity_threshold,
     )
-    client = get_llm_client()
-    store = get_vector_store()
+    client = get_llm_client(request)
+    store = get_vector_store(request)
+    embedder = get_embedder(request)
+
+    owns_client = not hasattr(request.app.state, "llm_client")
+    owns_store = not hasattr(request.app.state, "vector_store")
+
     try:
         return await ingest_and_index_file(
             db=db,
             llm_client=client,
             vector_store=store,
+            embedder=embedder,
             file=file,
             corpus_name=corpus_name,
             config=config,
@@ -67,14 +88,25 @@ async def ingest_endpoint(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     finally:
-        await client.close()
+        if owns_client:
+            await client.close()
+        if owns_store:
+            await store.aclose()
 
 
 @router.post("/query")
-async def query_endpoint(req: QueryRequest, db: AsyncSession = Depends(get_db)):
+async def query_endpoint(
+    request: Request,
+    req: QueryRequest,
+    db: AsyncSession = Depends(get_db),
+):
     model_name = req.model or settings.LLM_MODEL
-    client = get_llm_client()
-    store = get_vector_store()
+    client = get_llm_client(request)
+    store = get_vector_store(request)
+    embedder = get_embedder(request)
+
+    owns_client = not hasattr(request.app.state, "llm_client")
+    owns_store = not hasattr(request.app.state, "vector_store")
 
     try:
         if req.method == "llm_direct":
@@ -83,7 +115,6 @@ async def query_endpoint(req: QueryRequest, db: AsyncSession = Depends(get_db)):
         else:
             if not req.corpus_id:
                 raise HTTPException(status_code=400, detail="corpus_id is required for naive_rag.")
-            embedder = OpenAIEmbedder(client=client, model=settings.EMBEDDING_MODEL)
             retriever = NaiveRAGRetriever(
                 client=client,
                 model=model_name,
@@ -117,4 +148,7 @@ async def query_endpoint(req: QueryRequest, db: AsyncSession = Depends(get_db)):
             "retrieved_chunks": [c.__dict__ for c in resp.retrieved_chunks],
         }
     finally:
-        await client.close()
+        if owns_client:
+            await client.close()
+        if owns_store:
+            await store.aclose()

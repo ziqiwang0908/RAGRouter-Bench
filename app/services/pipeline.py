@@ -1,7 +1,10 @@
+import asyncio
 import hashlib
 import tempfile
 import uuid
 from pathlib import Path
+from typing import Optional
+
 from fastapi import UploadFile
 from openai import AsyncOpenAI
 from sqlalchemy import select
@@ -11,19 +14,22 @@ from app.core.config import settings
 from app.models.rag import Chunk, Corpus, Document
 from app.schemas.chunking import ChunkingConfig, ChunkingStrategy, ChunkRecord
 from app.services.chunking.engine import ChunkerFactory
-from app.services.indexing.qdrant_adapter import OpenAIEmbedder, QdrantVectorStore
+from app.services.indexing.qdrant_adapter import LocalEmbedder, QdrantVectorStore
 from app.services.ingestion.parsers import get_parser
 
 
 async def ingest_and_index_file(
     *,
     db: AsyncSession,
-    llm_client: AsyncOpenAI,
+    llm_client: Optional[AsyncOpenAI] = None,  # محفوظ للتوافق مع الواجهة السابقة
     vector_store: QdrantVectorStore,
     file: UploadFile,
     corpus_name: str,
     config: ChunkingConfig,
+    embedder: Optional[LocalEmbedder] = None,
 ) -> dict:
+    _ = llm_client  # Groq/OpenAI client يُستخدم في الاستعلام والتوليد وليس في الـ local embeddings
+
     suffix = Path(file.filename or "upload.json").suffix.lower()
     if suffix not in {".pdf", ".json"}:
         raise ValueError("Only .pdf and .json files are supported.")
@@ -47,20 +53,21 @@ async def ingest_and_index_file(
         tmp_path = Path(tmp.name)
 
     try:
-        docs = get_parser(tmp_path).parse(tmp_path)
-        embedder = OpenAIEmbedder(client=llm_client, model=settings.EMBEDDING_MODEL)
+        docs = await asyncio.to_thread(get_parser(tmp_path).parse, tmp_path)
 
-        embed_fn = None
-        if config.strategy == ChunkingStrategy.SEMANTIC:
-            # ملاحظة: في الإنتاج يفضل wrapper sync/async نظيف بدل event loop داخل thread
-            import asyncio
-            embed_fn = lambda texts: asyncio.run(embedder.embed_texts(texts))
+        active_embedder = embedder or LocalEmbedder(model_name=settings.EMBEDDING_MODEL)
+        embed_fn = (
+            active_embedder.embed_texts_sync
+            if config.strategy == ChunkingStrategy.SEMANTIC
+            else None
+        )
 
         chunker = ChunkerFactory.create(config=config, embed_fn=embed_fn)
         chunks_by_doc: dict[str, list[ChunkRecord]] = {}
         all_chunks: list[ChunkRecord] = []
+
         for doc in docs:
-            doc_chunks = chunker.chunk_document(doc)
+            doc_chunks = await asyncio.to_thread(chunker.chunk_document, doc)
             chunks_by_doc[doc.doc_id] = doc_chunks
             all_chunks.extend(doc_chunks)
 
@@ -70,7 +77,7 @@ async def ingest_and_index_file(
             content_hash=content_hash,
             source_type=suffix.lstrip("."),
             chunking_config=config.model_dump(),
-            embedding_model=settings.EMBEDDING_MODEL,
+            embedding_model=active_embedder.model_name,
             status="processing",
         )
         db.add(corpus)
@@ -108,8 +115,12 @@ async def ingest_and_index_file(
                 )
 
         if all_chunks:
-            vectors = await embedder.embed_texts([c.text for c in all_chunks])
-            await vector_store.upsert_chunks(corpus_id=str(corpus.id), chunks=all_chunks, vectors=vectors)
+            vectors = await active_embedder.embed_texts([c.text for c in all_chunks])
+            await vector_store.upsert_chunks(
+                corpus_id=str(corpus.id),
+                chunks=all_chunks,
+                vectors=vectors,
+            )
 
         corpus.status = "ready"
         await db.commit()

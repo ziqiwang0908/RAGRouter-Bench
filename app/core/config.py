@@ -14,14 +14,21 @@ class Settings(BaseSettings):
     # Qdrant
     QDRANT_URL: str = "http://localhost:6333"
     QDRANT_COLLECTION: str = "rag_chunks"
-    EMBEDDING_DIM: int = 1536
+    EMBEDDING_DIM: int = 384
 
-    # LLM & Embeddings (OpenAI / DeepSeek / OpenAI-compatible)
+    # Groq LLM (OpenAI-compatible)
+    GROQ_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
-    LLM_BASE_URL: str | None = None
-    LLM_MODEL: str = "gpt-4o-mini"
-    EMBEDDING_MODEL: str = "text-embedding-3-small"
+    LLM_BASE_URL: str | None = "https://api.groq.com/openai/v1"
+    LLM_MODEL: str = "llama-3.1-8b-instant"
+
+    # Local free embeddings (sentence-transformers)
+    EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
     EMBEDDING_BATCH_SIZE: int = 64
+
+    @property
+    def active_llm_api_key(self) -> str:
+        return self.GROQ_API_KEY or self.OPENAI_API_KEY
 
 
 settings = Settings()
